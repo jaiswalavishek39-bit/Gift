@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ACHLYS — Clickable Poems + Custom Music</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #02030a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #e8eeff;
+    }
+
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      cursor: grab;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(8, 12, 28, 0.72);
+      border: 1px solid rgba(140, 170, 255, 0.22);
+      backdrop-filter: blur(10px);
+      max-width: 290px;
+      pointer-events: auto;
+    }
+
+    .hud h1 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      margin-bottom: 4px;
+      color: #ffffff;
+    }
+
+    .hud p {
+      font-size: 12px;
+      color: #a9b8e8;
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, .file-btn {
+      background: rgba(68, 108, 255, 0.22);
+      color: #eaf0ff;
+      border: 1px solid rgba(120, 158, 255, 0.4);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    button:hover, .file-btn:hover {
+      background: rgba(68, 108, 255, 0.42);
+    }
+
+    button:active, .file-btn:active {
+      transform: scale(0.97);
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: #c7d4ff;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: #6b9bff;
+      cursor: pointer;
+    }
+
+    .music-hud {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(8, 12, 28, 0.72);
+      border: 1px solid rgba(140, 170, 255, 0.22);
+      backdrop-filter: blur(10px);
+      width: 260px;
+    }
+
+    .music-hud h2 {
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+
+    #track-name {
+      font-size: 11px;
+      color: #9db4f0;
+      margin-bottom: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #audio-file-input {
+      display: none;
+    }
+
+    #planet-label {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(8, 12, 28, 0.72);
+      border: 1px solid rgba(140, 170, 255, 0.24);
+      font-size: 12px;
+      color: #dce6ff;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 12, 0.6);
+      backdrop-filter: blur(5px);
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .poem-modal {
+      width: 100%;
+      max-width: 460px;
+      max-height: 84vh;
+      overflow-y: auto;
+      background: rgba(10, 16, 36, 0.94);
+      border: 1px solid rgba(140, 175, 255, 0.35);
+      border-radius: 16px;
+      padding: 26px 24px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      position: relative;
+      text-align: center;
+      animation: popIn 0.22s ease-out;
+    }
+
+    .poem-modal.birthday-card {
+      background: linear-gradient(160deg, rgba(36, 14, 38, 0.96), rgba(14, 18, 42, 0.96));
+      border-color: rgba(255, 138, 214, 0.55);
+      box-shadow: 0 20px 55px rgba(255, 92, 195, 0.22);
+    }
+
+    .poem-modal > *:not(#poem-watermark):not(#poem-scrim) {
+      position: relative;
+      z-index: 2;
+    }
+
+    #poem-watermark {
+      position: sticky;
+      top: 0;
+      left: 0;
+      float: left;
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+      margin-bottom: -360px;
+      object-fit: cover;
+      object-position: center 20%;
+      opacity: 0.34;
+      filter: grayscale(10%) contrast(1.12) brightness(1.08);
+      pointer-events: none;
+      z-index: 0;
+      display: none;
+      border-radius: 16px;
+    }
+
+    #poem-watermark.has-photo {
+      display: block;
+    }
+
+    #poem-scrim {
+      position: sticky;
+      top: 0;
+      float: left;
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+      margin-bottom: -360px;
+      background: radial-gradient(
+        circle at 50% 25%,
+        rgba(10, 16, 36, 0.25) 0%,
+        rgba(10, 16, 36, 0.62) 100%
+      );
+      pointer-events: none;
+      z-index: 1;
+      display: none;
+    }
+
+    #poem-scrim.has-photo {
+      display: block;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 15px;
+      line-height: 1;
+      z-index: 3;
+    }
+
+    .poem-body-name {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: #7ea6ff;
+      margin-top: 10px;
+      margin-bottom: 6px;
+    }
+
+    .birthday-card .poem-body-name {
+      color: #ff9ee0;
+    }
+
+    .poem-modal h3 {
+      font-size: 22px;
+      font-weight: 600;
+      color: #ffffff;
+      margin-bottom: 14px;
+      text-shadow: 0 2px 10px rgba(2, 4, 12, 0.92);
+    }
+
+    .birthday-stamp {
+      display: inline-block;
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #ffd3f1;
+      background: rgba(255, 115, 205, 0.18);
+      border: 1px solid rgba(255, 158, 224, 0.4);
+      border-radius: 999px;
+      padding: 4px 12px;
+      margin-bottom: 14px;
+    }
+
+    .poem-text {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #f4f7ff;
+      white-space: pre-line;
+      font-style: italic;
+      text-shadow: 0 2px 10px rgba(2, 4, 12, 0.92), 0 0 3px rgba(0, 0, 0, 0.95);
+    }
+
+    .birthday-card .poem-text {
+      font-style: normal;
+      color: #fff5fc;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud">
+    <h1>ACHLYS</h1>
+    <p>Click for a poem or birthday card · Drag planets to pull &amp; snap back · Drag sky to orbit</p>
+    <div class="controls">
+      <button id="toggle-pause">Pause</button>
+      <button id="toggle-bloom">Bloom: On</button>
+      <button id="reset-view">Reset View</button>
+    </div>
+    <div class="slider-row">
+      <label for="speed-slider">Speed</label>
+      <input id="speed-slider" type="range" min="0" max="4" step="0.1" value="1" />
+      <span id="speed-value">1.0x</span>
+    </div>
+  </div>
+
+  <div class="music-hud">
+    <h2>Background Music</h2>
+    <div id="track-name">Ready</div>
+    <div class="controls">
+      <button id="music-toggle">Play</button>
+      <button id="music-mute">Mute</button>
+      <button id="music-preset" type="button">Load Folder MP3</button>
+      <label class="file-btn" for="audio-file-input">Choose File</label>
+      <input id="audio-file-input" type="file" accept="audio/*" />
+    </div>
+    <div class="slider-row">
+      <label for="volume-slider">Vol</label>
+      <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.4" />
+      <span id="volume-value">40%</span>
+    </div>
+  </div>
+
+  <div id="planet-label">Click the Sun, any Planet, Earth's Moon, or the Pink Birthday Star</div>
+
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="poem-modal" id="poem-modal">
+      <img id="poem-watermark" alt="" aria-hidden="true" />
+      <div id="poem-scrim" aria-hidden="true"></div>
+      <button class="modal-close" id="modal-close" aria-label="Close">×</button>
+      <div class="poem-body-name" id="poem-body-name">Earth</div>
+      <h3 id="poem-title">Title</h3>
+      <div class="birthday-stamp" id="birthday-stamp" style="display: none;">Made for your birthday</div>
+      <div class="poem-text" id="poem-text"></div>
+    </div>
+  </div>
+
+  <audio id="custom-audio" loop></audio>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    // =========================================================================
+    // 1. EDIT YOUR FOLDER MP3 FILENAME & BIRTHDAY CARD MESSAGE HERE
+    // =========================================================================
+    const FOLDER_MP3_FILE = 'Die With A Smile.mp3';
+    const CUSTOM_MUSIC_URL = `./${encodeURIComponent(FOLDER_MP3_FILE)}`;
+    const CUSTOM_MUSIC_TITLE = FOLDER_MP3_FILE.replace(/\.[^.]+$/, '');
+    const FALLBACK_WATERMARK_PHOTO = './photoacy.jpg';
+
+    const BIRTHDAY_CARD = {
+      body: 'Birthday Star',
+      title: 'Happy Birthday',
+      stamp: 'For your birthday · From my orbit to yours',
+      photo: './photoacy.jpg',
+      isBirthdayCard: true,
+      text: `Out of all the light in this sky, this one is just for you.
+
+I hope this year brings you quiet mornings, big laughs,
+the kind of moments you want to replay twice,
+and every good thing you keep to yourself.
+
+Thank you for making ordinary days feel worth looking up for.`
+    };
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02030a);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
+    const defaultCamPos = new THREE.Vector3(0, 82, 175);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 12;
+    controls.maxDistance = 520;
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      1.1,
+      0.55,
+      0.18
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    scene.add(new THREE.AmbientLight(0x283355, 0.7));
+
+    const sunLight = new THREE.PointLight(0xfff1d0, 5.2, 720, 0.28);
+    sunLight.position.set(0, 0, 0);
+    scene.add(sunLight);
+
+    function makePlanetTexture(baseColor, stripeColors = [], noiseAmount = 18) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      stripeColors.forEach((col, i) => {
+        const y = ((i + 0.5) / stripeColors.length) * canvas.height;
+        const h = 10 + Math.random() * 24;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(0, y - h / 2, canvas.width, h);
+      });
+
+      ctx.globalAlpha = 1;
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (Math.random() - 0.5) * noiseAmount;
+        d[i] = Math.min(255, Math.max(0, d[i] + n));
+        d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
+        d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeGlowTexture(inner, mid, outer) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+      grad.addColorStop(0, inner);
+      grad.addColorStop(0.35, mid);
+      grad.addColorStop(1, outer);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const clickableMeshes = [];
+    const draggableEntries = new Map();
+
+    // Normal starfield
+    const starCount = 4500;
+    const starPositions = new Float32Array(starCount * 3);
+    const starColors = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const r = 240 + Math.random() * 620;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      starPositions[i * 3 + 2] = r * Math.cos(phi);
+
+      const tint = 0.78 + Math.random() * 0.22;
+      starColors[i * 3] = tint;
+      starColors[i * 3 + 1] = tint * (0.9 + Math.random() * 0.1);
+      starColors[i * 3 + 2] = 1.0;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
+      size: 1.25,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9
+    })));
+
+    // Pink glowing Birthday Star (30% larger than 1.175 / 8.5)
+    const birthdayStarPos = new THREE.Vector3(154, 9, -22);
+    const birthdayStarMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1.5275, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xff8ce0 })
+    );
+    birthdayStarMesh.position.copy(birthdayStarPos);
+    birthdayStarMesh.userData.poem = BIRTHDAY_CARD;
+    scene.add(birthdayStarMesh);
+    clickableMeshes.push(birthdayStarMesh);
+
+    const birthdayGlowSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: makeGlowTexture('rgba(255,220,248,0.98)', 'rgba(255,95,205,0.62)', 'rgba(0,0,0,0)'),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    birthdayGlowSprite.position.copy(birthdayStarPos);
+    birthdayGlowSprite.scale.set(11.05, 11.05, 1);
+    scene.add(birthdayGlowSprite);
+
+    const sunTex = makePlanetTexture('#ffb32e', ['#ff6a00', '#ffd566', '#ff8c1a', '#ffe399'], 40);
+    const sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(8.5, 64, 64),
+      new THREE.MeshStandardMaterial({
+        map: sunTex,
+        emissive: new THREE.Color(0xffb347),
+        emissiveMap: sunTex,
+        emissiveIntensity: 2.6,
+        roughness: 0.35,
+        metalness: 0.0
+      })
+    );
+    sunMesh.userData.poem = {
+      body: 'The Sun',
+      title: 'She walks in beauty',
+      photo: './Achlys1.jpg',
+      text: `She walks in beauty, like the night
+Of cloudless climes and starry skies;
+And all that’s best of dark and bright
+Meet in her aspect and her eyes;
+Thus mellowed to that tender light
+Which heaven to gaudy day denies.
+
+One shade the more, one ray the less,
+Had half impaired the nameless grace
+Which waves in every raven tress,
+Or softly lightens o’er her face;
+Where thoughts serenely sweet express,
+How pure, how dear their dwelling-place.
+
+And on that cheek, and o’er that brow,
+So soft, so calm, yet eloquent,
+The smiles that win, the tints that glow,
+But tell of days in goodness spent,
+A mind at peace with all below,
+A heart whose love is innocent!`
+    };
+    scene.add(sunMesh);
+    clickableMeshes.push(sunMesh);
+
+    const coronaSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: makeGlowTexture('rgba(255,242,180,0.95)', 'rgba(255,155,30,0.5)', 'rgba(0,0,0,0)'),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    coronaSprite.scale.set(48, 48, 1);
+    scene.add(coronaSprite);
+
+    const planetDefs = [
+      {
+        radius: 1.15, distance: 22, orbitSpeed: 0.95, rotSpeed: 0.4,
+        color: '#9e9b97', stripes: ['#7b7874', '#b8b4ae'], emissive: 0x22201d, emissiveIntensity: 0.15,
+        poem: {
+          body: 'Mercury',
+          title: 'To Helen',
+          photo: './Achlys1.jpg',
+          text: `Helen, thy beauty is to me
+   Like those Nicéan barks of yore,
+That gently, o'er a perfumed sea,
+   The weary, way-worn wanderer bore
+   To his own native shore.
+
+On desperate seas long wont to roam,
+   Thy hyacinth hair, thy classic face,
+Thy Naiad airs have brought me home
+   To the glory that was Greece,      
+   And the grandeur that was Rome.
+
+Lo! in yon brilliant window-niche
+   How statue-like I see thee stand,
+The agate lamp within thy hand!
+   Ah, Psyche, from the regions which
+   Are Holy-Land!`
+        }
+      },
+      {
+        radius: 1.75, distance: 31, orbitSpeed: 0.72, rotSpeed: -0.25,
+        color: '#d9b57e', stripes: ['#c4975a', '#edd4a6', '#b88a4a'], emissive: 0x4a3418, emissiveIntensity: 0.22,
+        poem: {
+          body: 'Venus',
+          title: 'She Was a Phantom of Delight',
+          photo: './Achlys2.jpg',
+          text: `She was a Phantom of delight
+When first she gleamed upon my sight;
+A lovely Apparition, sent
+To be a moment's ornament;
+Her eyes as stars of Twilight fair;
+Like Twilight's, too, her dusky hair;
+But all things else about her drawn
+From May-time and the cheerful Dawn;
+A dancing Shape, an Image gay,
+To haunt, to startle, and way-lay.
+I saw her upon nearer view,
+A Spirit, yet a Woman too!
+Her household motions light and free,
+And steps of virgin-liberty;
+A countenance in which did meet
+Sweet records, promises as sweet;
+A Creature not too bright or good
+For human nature's daily food;
+For transient sorrows, simple wiles,
+Praise, blame, love, kisses, tears, and smiles.
+And now I see with eye serene
+The very pulse of the machine;
+A Being breathing thoughtful breath,
+A Traveller between life and death;
+The reason firm, the temperate will,
+Endurance, foresight, strength, and skill;
+A perfect Woman, nobly planned,
+To warn, to comfort, and command;
+And yet a Spirit still, and bright
+With something of angelic light.`
+        }
+      },
+      {
+        radius: 1.9, distance: 42, orbitSpeed: 0.58, rotSpeed: 1.15,
+        color: '#2d68b8', stripes: ['#398e54', '#1d4d8f', '#d8e4f2', '#2f7a49'], emissive: 0x10305e, emissiveIntensity: 0.32,
+        hasMoon: true,
+        poem: {
+          body: 'Earth',
+          title: 'Remember',
+          photo: './Achlys3.jpg',
+          text: `do you think you'll forget me someday when we are grown, and we live in different states?" she asked.
+
+"i don't think so," i said.
+
+but this is what i should have said.
+
+i will remember you every time someone makes me laugh or each time someone gives me a space to share a secret that has been burning in my chest. i will remember you when anyone picks up the phone at an inconvenient time or whenever someone holds me when i cry. how does one forget a person who taught me so much about friendship? to forget you would be to forget how to love.`
+        }
+      },
+      {
+        radius: 1.45, distance: 53, orbitSpeed: 0.46, rotSpeed: 1.05,
+        color: '#c25a3c', stripes: ['#9c3f26', '#d87a59'], emissive: 0x3b180e, emissiveIntensity: 0.2,
+        poem: {
+          body: 'Mars',
+          title: 'Annabel Lee',
+          photo: './Achlys4.jpg',
+          text: `It was many and many a year ago,
+   In a kingdom by the sea,
+That a maiden there lived whom you may know
+   By the name of Annabel Lee;
+And this maiden she lived with no other thought
+   Than to love and be loved by me.
+
+I was a child and she was a child,
+   In this kingdom by the sea,
+But we loved with a love that was more than love—
+   I and my Annabel Lee—
+With a love that the wingèd seraphs of Heaven
+   Coveted her and me.
+
+And this was the reason that, long ago,
+   In this kingdom by the sea,
+A wind blew out of a cloud, chilling
+   My beautiful Annabel Lee;
+So that her highborn kinsmen came
+   And bore her away from me,
+To shut her up in a sepulchre
+   In this kingdom by the sea.
+
+The angels, not half so happy in Heaven,
+   Went envying her and me—
+   Yes!—that was the reason (as all men know,
+   In this kingdom by the sea)
+That the wind came out of the cloud by night,
+   Chilling and killing my Annabel Lee.
+
+But our love it was stronger by far than the love
+   Of those who were older than we—
+   Of many far wiser than we—
+And neither the angels in Heaven above
+   Nor the demons down under the sea
+Can ever dissever my soul from the soul
+   Of the beautiful Annabel Lee;
+
+For the moon never beams, without bringing me dreams
+   Of the beautiful Annabel Lee;
+And the stars never rise, but I feel the bright eyes
+   Of the beautiful Annabel Lee;
+And so, all the night-tide, I lie down by the side
+   Of my darling—my darling—my life and my bride,
+   In her sepulchre there by the sea—
+   In her tomb by the sounding sea.`
+        }
+      },
+      {
+        radius: 4.5, distance: 76, orbitSpeed: 0.28, rotSpeed: 1.9,
+        color: '#d1a97d', stripes: ['#b57c4f', '#e5ccb0', '#c48f60', '#9f6a45', '#dec2a2'], emissive: 0x3d2817, emissiveIntensity: 0.2,
+        poem: {
+          body: 'Jupiter',
+          title: 'When You Are Old',
+          photo: './Achlys5.jpg',
+          text: `When you are old and grey and full of sleep,
+And nodding by the fire, take down this book,
+And slowly read, and dream of the soft look
+Your eyes had once, and of their shadows deep;
+
+How many loved your moments of glad grace,
+And loved your beauty with love false or true,
+But one man loved the pilgrim soul in you,
+And loved the sorrows of your changing face;
+
+And bending down beside the glowing bars,
+Murmur, a little sadly, how Love fled
+And paced upon the mountains overhead
+And hid his face amid a crowd of stars.`
+        }
+      },
+      {
+        radius: 3.7, distance: 96, orbitSpeed: 0.21, rotSpeed: 1.65,
+        color: '#dfd0a5', stripes: ['#c2af7f', '#efe3be', '#b8a26e'], emissive: 0x3a321d, emissiveIntensity: 0.18,
+        hasRings: true,
+        poem: {
+          body: 'Saturn',
+          title: 'Bright star',
+          photo: './Achlys6.jpg',
+          text: `Bright star, would I were stedfast as thou art—
+         Not in lone splendour hung aloft the night
+And watching, with eternal lids apart,
+         Like nature's patient, sleepless Eremite,
+The moving waters at their priestlike task
+         Of pure ablution round earth's human shores,
+Or gazing on the new soft-fallen mask
+         Of snow upon the mountains and the moors—
+No—yet still stedfast, still unchangeable,
+         Pillow'd upon my fair love's ripening breast,
+To feel for ever its soft fall and swell,
+         Awake for ever in a sweet unrest,
+Still, still to hear her tender-taken breath,
+And so live ever—or else swoon to death.`
+        }
+      },
+      {
+        radius: 2.6, distance: 115, orbitSpeed: 0.15, rotSpeed: -1.3,
+        color: '#80d8e0', stripes: ['#62c0cc', '#a4e8ee'], emissive: 0x1a5661, emissiveIntensity: 0.35,
+        hasFaintRing: true,
+        poem: {
+          body: 'Uranus',
+          title: 'Twilight Trance',
+          photo: './Achlys7.jpg',
+          text: `In twilight's glow, where shadows dance,
+There lies a realm of mystic trance.
+Where dreams take flight on wings unseen,
+And magic weaves its silken sheen.
+
+In whispered words and gestures slight,
+The universe reveals its might.
+Through ancient spells and secret lore,
+A world enchanted, we explore.
+
+In starlit nights and dawning days,
+Magic's essence forever stays.
+In hearts that dare to dream and believe,
+It manifests, for those who perceive.
+
+So let your spirit soar and roam,
+In realms where magic calls you home.
+For in your heart, the power lies,
+To make the ordinary skies,
+Illuminate with wonder and surprise`
+        }
+      },
+      {
+        radius: 2.5, distance: 133, orbitSpeed: 0.11, rotSpeed: 1.35,
+        color: '#3f6be6', stripes: ['#2a4ec2', '#648bf5'], emissive: 0x18307a, emissiveIntensity: 0.42,
+        poem: {
+          body: 'Neptune',
+          title: 'I Know We Only Just Met',
+          photo: './Achlys8.jpg',
+          text: `I know we only just met, and I don't mean to move too fast, but I couldn't sleep last night because I don't know your middle name or how you take your coffee. And for some reason, there's nothing in the world I would like to know more, except maybe how your hair looks when it's messy in the morning, and what makes you laugh until you cry, or what makes you laugh when you're crying. Either or both or all of those facts would be fine. And I know we only just met, and I don't mean to move too fast, but I couldn't focus this morning because I need to know your preference in takeout food and the dreams you'd never say out loud but secretly wish to come true. And if I were to buy you flowers, would you want them to be blue? And I know we only just met, and I don't mean to move too fast, but suddenly your voice is in my head playing on repeat. And I'll probably never say this out loud, and I should probably get some sleep. It's just that suddenly everything that's significant to you is significant to me.`
+        }
+      }
+    ];
+
+    const planets = [];
+
+    planetDefs.forEach((p, idx) => {
+      const pivot = new THREE.Object3D();
+      pivot.rotation.y = (idx * Math.PI * 0.72) % (Math.PI * 2);
+      scene.add(pivot);
+
+      const tex = makePlanetTexture(p.color, p.stripes, 24);
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: new THREE.Color(p.emissive),
+        emissiveIntensity: p.emissiveIntensity,
+        roughness: 0.78,
+        metalness: 0.05
+      });
+
+      const basePos = new THREE.Vector3(p.distance, 0, 0);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius, 40, 40), mat);
+      mesh.position.copy(basePos);
+      mesh.userData.poem = p.poem;
+      pivot.add(mesh);
+      clickableMeshes.push(mesh);
+      draggableEntries.set(mesh, {
+        mesh,
+        basePos,
+        dragOffset: new THREE.Vector3(),
+        isDragging: false
+      });
+
+      if (p.hasRings) {
+        const ringGeo = new THREE.RingGeometry(p.radius * 1.35, p.radius * 2.25, 80);
+        const ringMat = new THREE.MeshStandardMaterial({
+          color: 0xd9c79b,
+          emissive: 0x3b311d,
+          emissiveIntensity: 0.25,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.82,
+          roughness: 0.7
+        });
+        const saturnRing = new THREE.Mesh(ringGeo, ringMat);
+        saturnRing.rotation.x = Math.PI / 2 - 0.38;
+        mesh.add(saturnRing);
+      }
+
+      if (p.hasFaintRing) {
+        const uRingGeo = new THREE.RingGeometry(p.radius * 1.45, p.radius * 1.72, 64);
+        const uRingMat = new THREE.MeshBasicMaterial({
+          color: 0x8be4f0,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.28
+        });
+        const uRing = new THREE.Mesh(uRingGeo, uRingMat);
+        uRing.rotation.x = Math.PI / 2 + 0.2;
+        mesh.add(uRing);
+      }
+
+      let moonPivot = null;
+      if (p.hasMoon) {
+        moonPivot = new THREE.Object3D();
+        mesh.add(moonPivot);
+        const moonBasePos = new THREE.Vector3(3.4, 0, 0);
+        const moonMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.46, 24, 24),
+          new THREE.MeshStandardMaterial({
+            color: 0xc8ccd6,
+            emissive: 0x1d2028,
+            emissiveIntensity: 0.15,
+            roughness: 0.9
+          })
+        );
+        moonMesh.position.copy(moonBasePos);
+        moonMesh.userData.poem = {
+          body: 'The Moon',
+          title: 'A Red, Red Rose',
+          photo: './Achlys8.jpg',
+          text: `O my Luve is like a red, red rose
+   That’s newly sprung in June;
+O my Luve is like the melody
+   That’s sweetly played in tune.
+
+So fair art thou, my bonnie lass,
+   So deep in luve am I;
+And I will luve thee still, my dear,
+   Till a’ the seas gang dry.
+
+Till a’ the seas gang dry, my dear,
+   And the rocks melt wi’ the sun;
+I will love thee still, my dear,
+   While the sands o’ life shall run.
+
+And fare thee weel, my only luve!
+   And fare thee weel awhile!
+And I will come again, my luve,
+   Though it were ten thousand mile`
+        };
+        moonPivot.add(moonMesh);
+        clickableMeshes.push(moonMesh);
+        draggableEntries.set(moonMesh, {
+          mesh: moonMesh,
+          basePos: moonBasePos,
+          dragOffset: new THREE.Vector3(),
+          isDragging: false
+        });
+      }
+
+      planets.push({ pivot, mesh, moonPivot, ...p });
+    });
+
+    const asteroidCount = 900;
+    const asteroidGeo = new THREE.DodecahedronGeometry(0.18, 0);
+    const asteroidMat = new THREE.MeshStandardMaterial({ color: 0x908b82, roughness: 0.95, metalness: 0.1 });
+    const asteroidBelt = new THREE.InstancedMesh(asteroidGeo, asteroidMat, asteroidCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < asteroidCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 60.5 + Math.random() * 7.0;
+      const y = (Math.random() - 0.5) * 1.8;
+      dummy.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
+      dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+      const s = 0.55 + Math.random() * 1.45;
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      asteroidBelt.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(asteroidBelt);
+
+    const modalBackdrop = document.getElementById('modal-backdrop');
+    const poemModal = document.getElementById('poem-modal');
+    const modalClose = document.getElementById('modal-close');
+    const poemWatermark = document.getElementById('poem-watermark');
+    const poemScrim = document.getElementById('poem-scrim');
+    const poemBodyName = document.getElementById('poem-body-name');
+    const poemTitle = document.getElementById('poem-title');
+    const birthdayStamp = document.getElementById('birthday-stamp');
+    const poemText = document.getElementById('poem-text');
+
+    function setWatermarkState(active) {
+      poemWatermark.classList.toggle('has-photo', active);
+      poemScrim.classList.toggle('has-photo', active);
+    }
+
+    poemWatermark.addEventListener('error', () => {
+      if (poemWatermark.dataset.triedFallback !== '1' && FALLBACK_WATERMARK_PHOTO) {
+        poemWatermark.dataset.triedFallback = '1';
+        poemWatermark.src = FALLBACK_WATERMARK_PHOTO;
+        return;
+      }
+      poemWatermark.removeAttribute('src');
+      setWatermarkState(false);
+    });
+
+    function openPoemModal(mesh) {
+      const poem = mesh.userData.poem;
+      if (!poem) return;
+      poemModal.classList.toggle('birthday-card', Boolean(poem.isBirthdayCard));
+      poemBodyName.textContent = poem.body;
+      poemTitle.textContent = poem.title;
+      poemText.textContent = poem.text;
+
+      if (poem.isBirthdayCard && poem.stamp) {
+        birthdayStamp.textContent = poem.stamp;
+        birthdayStamp.style.display = 'inline-block';
+      } else {
+        birthdayStamp.style.display = 'none';
+      }
+
+      poemWatermark.dataset.triedFallback = '0';
+      const photoSrc = poem.photo || FALLBACK_WATERMARK_PHOTO;
+      if (photoSrc) {
+        poemWatermark.src = photoSrc;
+        setWatermarkState(true);
+      } else {
+        poemWatermark.removeAttribute('src');
+        setWatermarkState(false);
+      }
+      modalBackdrop.classList.add('open');
+    }
+
+    function closePoemModal() {
+      modalBackdrop.classList.remove('open');
+    }
+
+    modalClose.addEventListener('click', closePoemModal);
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closePoemModal();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePoemModal();
+    });
+
+    // Raycasting + Spring-back Planet Dragging
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const planetLabel = document.getElementById('planet-label');
+    const dragPlane = new THREE.Plane();
+    const dragIntersect = new THREE.Vector3();
+    const dragStartWorld = new THREE.Vector3();
+    const parentInvMatrix = new THREE.Matrix4();
+    const localTarget = new THREE.Vector3();
+
+    let pointerDownPos = { x: 0, y: 0 };
+    let activeDragEntry = null;
+    let didDragMove = false;
+
+    function updatePointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+
+      if (activeDragEntry) {
+        if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+          const deltaWorld = dragIntersect.clone().sub(dragStartWorld);
+          if (deltaWorld.length() > 0.35) didDragMove = true;
+
+          const parent = activeDragEntry.mesh.parent;
+          if (parent) {
+            parent.updateWorldMatrix(true, false);
+            parentInvMatrix.copy(parent.matrixWorld).invert();
+            localTarget.copy(dragIntersect).applyMatrix4(parentInvMatrix);
+            activeDragEntry.dragOffset.copy(localTarget).sub(activeDragEntry.basePos);
+          }
+        }
+        planetLabel.textContent = `Dragging ${activeDragEntry.mesh.userData.poem.body} — Release to snap back`;
+        container.style.cursor = 'grabbing';
+        return;
+      }
+
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const obj = hits[0].object;
+        const poem = obj.userData.poem;
+        const label = poem.isBirthdayCard
+          ? `${poem.body} — Click to open birthday card`
+          : draggableEntries.has(obj)
+            ? `${poem.body} — Click for poem · Drag to pull`
+            : `${poem.body} — Click to read poem`;
+        planetLabel.textContent = label;
+        container.style.cursor = 'pointer';
+      } else {
+        planetLabel.textContent = "Click the Sun, any Planet, Earth's Moon, or the Pink Birthday Star";
+        container.style.cursor = 'grab';
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      didDragMove = false;
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+
+      if (hits.length > 0) {
+        const obj = hits[0].object;
+        const entry = draggableEntries.get(obj);
+        if (entry) {
+          activeDragEntry = entry;
+          entry.isDragging = true;
+          controls.enabled = false;
+
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          const objWorld = new THREE.Vector3();
+          obj.getWorldPosition(objWorld);
+          dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), objWorld);
+          raycaster.ray.intersectPlane(dragPlane, dragStartWorld);
+          container.style.cursor = 'grabbing';
+        }
+      }
+    });
+
+    function endDrag(e) {
+      if (!activeDragEntry) {
+        const movedPx = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (movedPx <= 5) {
+          updatePointer(e);
+          raycaster.setFromCamera(pointer, camera);
+          const hits = raycaster.intersectObjects(clickableMeshes, false);
+          if (hits.length > 0 && !draggableEntries.has(hits[0].object)) {
+            openPoemModal(hits[0].object);
+          }
+        }
+        return;
+      }
+
+      const entry = activeDragEntry;
+      entry.isDragging = false;
+      activeDragEntry = null;
+      controls.enabled = true;
+      container.style.cursor = 'grab';
+
+      const movedPx = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (movedPx <= 5 && !didDragMove) {
+        openPoemModal(entry.mesh);
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    let paused = false;
+    let speed = 1.0;
+    let bloomEnabled = true;
+
+    const pauseBtn = document.getElementById('toggle-pause');
+    const bloomBtn = document.getElementById('toggle-bloom');
+    const resetViewBtn = document.getElementById('reset-view');
+    const speedSlider = document.getElementById('speed-slider');
+    const speedValue = document.getElementById('speed-value');
+
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    });
+
+    bloomBtn.addEventListener('click', () => {
+      bloomEnabled = !bloomEnabled;
+      bloomPass.strength = bloomEnabled ? 1.1 : 0;
+      bloomBtn.textContent = bloomEnabled ? 'Bloom: On' : 'Bloom: Off';
+    });
+
+    resetViewBtn.addEventListener('click', () => {
+      camera.position.copy(defaultCamPos);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+
+    speedSlider.addEventListener('input', () => {
+      speed = parseFloat(speedSlider.value);
+      speedValue.textContent = `${speed.toFixed(1)}x`;
+    });
+
+    // =========================================================================
+    // 2. BACKGROUND MUSIC CONTROLS
+    // =========================================================================
+    const audioEl = document.getElementById('custom-audio');
+    const fileInput = document.getElementById('audio-file-input');
+    const musicToggleBtn = document.getElementById('music-toggle');
+    const musicMuteBtn = document.getElementById('music-mute');
+    const musicPresetBtn = document.getElementById('music-preset');
+    const trackNameEl = document.getElementById('track-name');
+    const volumeSlider = document.getElementById('volume-slider');
+    const volumeValue = document.getElementById('volume-value');
+
+    let objectUrl = null;
+    audioEl.volume = parseFloat(volumeSlider.value);
+
+    function syncMusicButtons() {
+      const isPlaying = !audioEl.paused && !audioEl.ended;
+      musicToggleBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      musicMuteBtn.textContent = audioEl.muted ? 'Unmute' : 'Mute';
+    }
+
+    async function loadAndPlayUrl(url, title) {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      audioEl.src = url;
+      trackNameEl.textContent = title;
+      try {
+        await audioEl.play();
+      } catch (err) {
+        trackNameEl.textContent = `${title} (click Play or check file)`;
+      }
+      syncMusicButtons();
+    }
+
+    musicPresetBtn.addEventListener('click', () => {
+      loadAndPlayUrl(CUSTOM_MUSIC_URL, CUSTOM_MUSIC_TITLE);
+    });
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      loadAndPlayUrl(objectUrl, file.name.replace(/\.[^.]+$/, ''));
+    });
+
+    musicToggleBtn.addEventListener('click', async () => {
+      if (!audioEl.src) {
+        await loadAndPlayUrl(CUSTOM_MUSIC_URL, CUSTOM_MUSIC_TITLE);
+        return;
+      }
+      if (audioEl.paused) {
+        try {
+          await audioEl.play();
+        } catch (err) {
+          trackNameEl.textContent = 'Unable to play audio (check file path)';
+        }
+      } else {
+        audioEl.pause();
+      }
+      syncMusicButtons();
+    });
+
+    musicMuteBtn.addEventListener('click', () => {
+      audioEl.muted = !audioEl.muted;
+      syncMusicButtons();
+    });
+
+    volumeSlider.addEventListener('input', () => {
+      const v = parseFloat(volumeSlider.value);
+      audioEl.volume = v;
+      volumeValue.textContent = `${Math.round(v * 100)}%`;
+    });
+
+    audioEl.addEventListener('play', syncMusicButtons);
+    audioEl.addEventListener('pause', syncMusicButtons);
+    audioEl.addEventListener('error', () => {
+      trackNameEl.textContent = `Missing: ${FOLDER_MP3_FILE}`;
+      syncMusicButtons();
+    });
+
+    // =========================================================================
+    // 3. RESIZE & ANIMATION LOOP
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const pulse = 1 + 0.14 * Math.sin(elapsed * 2.2);
+      birthdayGlowSprite.scale.set(11.05 * pulse, 11.05 * pulse, 1);
+
+      if (!paused && speed > 0) {
+        const step = dt * speed;
+        sunMesh.rotation.y += 0.14 * step;
+        asteroidBelt.rotation.y += 0.03 * step;
+
+        for (const p of planets) {
+          p.pivot.rotation.y += p.orbitSpeed * 0.25 * step;
+          p.mesh.rotation.y += p.rotSpeed * 0.4 * step;
+          if (p.moonPivot) {
+            p.moonPivot.rotation.y += 1.6 * step;
+          }
+        }
+      }
+
+      const snapFactor = 1 - Math.exp(-8.5 * dt);
+      draggableEntries.forEach((entry) => {
+        if (!entry.isDragging) {
+          entry.dragOffset.lerp(new THREE.Vector3(0, 0, 0), snapFactor);
+        }
+        entry.mesh.position.copy(entry.basePos).add(entry.dragOffset);
+      });
+
+      controls.update();
+      composer.render();
+    }
+
+    animate();
+  </script>
+</body>
+</html>
