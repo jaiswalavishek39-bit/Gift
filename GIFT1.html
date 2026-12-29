@@ -4,309 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ACHLYS — Clickable Poems + Custom Music</title>
-  <style>
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #02030a;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #e8eeff;
-    }
-
-    #canvas-container {
-      width: 100%;
-      height: 100%;
-      position: relative;
-      cursor: grab;
-    }
-
-    #canvas-container:active {
-      cursor: grabbing;
-    }
-
-    .hud {
-      position: fixed;
-      top: 16px;
-      left: 16px;
-      z-index: 10;
-      padding: 12px 16px;
-      border-radius: 12px;
-      background: rgba(8, 12, 28, 0.72);
-      border: 1px solid rgba(140, 170, 255, 0.22);
-      backdrop-filter: blur(10px);
-      max-width: 290px;
-      pointer-events: auto;
-    }
-
-    .hud h1 {
-      font-size: 16px;
-      font-weight: 600;
-      letter-spacing: 1.2px;
-      margin-bottom: 4px;
-      color: #ffffff;
-    }
-
-    .hud p {
-      font-size: 12px;
-      color: #a9b8e8;
-      line-height: 1.4;
-      margin-bottom: 10px;
-    }
-
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-
-    button, .file-btn {
-      background: rgba(68, 108, 255, 0.22);
-      color: #eaf0ff;
-      border: 1px solid rgba(120, 158, 255, 0.4);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12px;
-      cursor: pointer;
-      transition: background 0.15s ease, transform 0.1s ease;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    button:hover, .file-btn:hover {
-      background: rgba(68, 108, 255, 0.42);
-    }
-
-    button:active, .file-btn:active {
-      transform: scale(0.97);
-    }
-
-    .slider-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 8px;
-      font-size: 12px;
-      color: #c7d4ff;
-    }
-
-    input[type="range"] {
-      flex: 1;
-      accent-color: #6b9bff;
-      cursor: pointer;
-    }
-
-    .music-hud {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      z-index: 10;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: rgba(8, 12, 28, 0.72);
-      border: 1px solid rgba(140, 170, 255, 0.22);
-      backdrop-filter: blur(10px);
-      width: 260px;
-    }
-
-    .music-hud h2 {
-      font-size: 13px;
-      font-weight: 600;
-      color: #ffffff;
-      margin-bottom: 4px;
-    }
-
-    #track-name {
-      font-size: 11px;
-      color: #9db4f0;
-      margin-bottom: 8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    #audio-file-input {
-      display: none;
-    }
-
-    #planet-label {
-      position: fixed;
-      bottom: 18px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 10;
-      padding: 7px 14px;
-      border-radius: 999px;
-      background: rgba(8, 12, 28, 0.72);
-      border: 1px solid rgba(140, 170, 255, 0.24);
-      font-size: 12px;
-      color: #dce6ff;
-      pointer-events: none;
-      backdrop-filter: blur(8px);
-    }
-
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 4, 12, 0.6);
-      backdrop-filter: blur(5px);
-      z-index: 30;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
-
-    .poem-modal {
-      width: 100%;
-      max-width: 460px;
-      max-height: 84vh;
-      overflow-y: auto;
-      background: rgba(10, 16, 36, 0.94);
-      border: 1px solid rgba(140, 175, 255, 0.35);
-      border-radius: 16px;
-      padding: 26px 24px 24px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
-      position: relative;
-      text-align: center;
-      animation: popIn 0.22s ease-out;
-    }
-
-    .poem-modal.birthday-card {
-      background: linear-gradient(160deg, rgba(36, 14, 38, 0.96), rgba(14, 18, 42, 0.96));
-      border-color: rgba(255, 138, 214, 0.55);
-      box-shadow: 0 20px 55px rgba(255, 92, 195, 0.22);
-    }
-
-    .poem-modal > *:not(#poem-watermark):not(#poem-scrim) {
-      position: relative;
-      z-index: 2;
-    }
-
-    #poem-watermark {
-      position: sticky;
-      top: 0;
-      left: 0;
-      float: left;
-      width: 100%;
-      height: 100%;
-      min-height: 360px;
-      margin-bottom: -360px;
-      object-fit: cover;
-      object-position: center 20%;
-      opacity: 0.34;
-      filter: grayscale(10%) contrast(1.12) brightness(1.08);
-      pointer-events: none;
-      z-index: 0;
-      display: none;
-      border-radius: 16px;
-    }
-
-    #poem-watermark.has-photo {
-      display: block;
-    }
-
-    #poem-scrim {
-      position: sticky;
-      top: 0;
-      float: left;
-      width: 100%;
-      height: 100%;
-      min-height: 360px;
-      margin-bottom: -360px;
-      background: radial-gradient(
-        circle at 50% 25%,
-        rgba(10, 16, 36, 0.25) 0%,
-        rgba(10, 16, 36, 0.62) 100%
-      );
-      pointer-events: none;
-      z-index: 1;
-      display: none;
-    }
-
-    #poem-scrim.has-photo {
-      display: block;
-    }
-
-    @keyframes popIn {
-      from { opacity: 0; transform: scale(0.92); }
-      to { opacity: 1; transform: scale(1); }
-    }
-
-    .modal-close {
-      position: absolute;
-      top: 12px;
-      right: 12px;
-      width: 28px;
-      height: 28px;
-      padding: 0;
-      border-radius: 50%;
-      font-size: 15px;
-      line-height: 1;
-      z-index: 3;
-    }
-
-    .poem-body-name {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1.4px;
-      color: #7ea6ff;
-      margin-top: 10px;
-      margin-bottom: 6px;
-    }
-
-    .birthday-card .poem-body-name {
-      color: #ff9ee0;
-    }
-
-    .poem-modal h3 {
-      font-size: 22px;
-      font-weight: 600;
-      color: #ffffff;
-      margin-bottom: 14px;
-      text-shadow: 0 2px 10px rgba(2, 4, 12, 0.92);
-    }
-
-    .birthday-stamp {
-      display: inline-block;
-      font-size: 11px;
-      letter-spacing: 1.2px;
-      text-transform: uppercase;
-      color: #ffd3f1;
-      background: rgba(255, 115, 205, 0.18);
-      border: 1px solid rgba(255, 158, 224, 0.4);
-      border-radius: 999px;
-      padding: 4px 12px;
-      margin-bottom: 14px;
-    }
-
-    .poem-text {
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 15px;
-      line-height: 1.7;
-      color: #f4f7ff;
-      white-space: pre-line;
-      font-style: italic;
-      text-shadow: 0 2px 10px rgba(2, 4, 12, 0.92), 0 0 3px rgba(0, 0, 0, 0.95);
-    }
-
-    .birthday-card .poem-text {
-      font-style: normal;
-      color: #fff5fc;
-    }
-  </style>
+  <link rel="stylesheet" href="./styles.css" />
 
   <script type="importmap">
     {
@@ -338,10 +36,12 @@
   <div class="music-hud">
     <h2>Background Music</h2>
     <div id="track-name">Ready</div>
+    <select id="track-select" aria-label="Select track"></select>
     <div class="controls">
+      <button id="music-prev" type="button">Prev</button>
       <button id="music-toggle">Play</button>
+      <button id="music-next" type="button">Next</button>
       <button id="music-mute">Mute</button>
-      <button id="music-preset" type="button">Load Folder MP3</button>
       <label class="file-btn" for="audio-file-input">Choose File</label>
       <input id="audio-file-input" type="file" accept="audio/*" />
     </div>
@@ -355,18 +55,26 @@
   <div id="planet-label">Click the Sun, any Planet, Earth's Moon, or the Pink Birthday Star</div>
 
   <div class="modal-backdrop" id="modal-backdrop">
-    <div class="poem-modal" id="poem-modal">
-      <img id="poem-watermark" alt="" aria-hidden="true" />
-      <div id="poem-scrim" aria-hidden="true"></div>
+    <div class="poem-modal" id="poem-modal" role="dialog" aria-modal="true" aria-labelledby="poem-title">
+      <div class="poem-bg-wrap" aria-hidden="true">
+        <img id="poem-watermark" alt="" />
+        <div id="poem-scrim"></div>
+      </div>
       <button class="modal-close" id="modal-close" aria-label="Close">×</button>
-      <div class="poem-body-name" id="poem-body-name">Earth</div>
-      <h3 id="poem-title">Title</h3>
-      <div class="birthday-stamp" id="birthday-stamp" style="display: none;">Made for your birthday</div>
-      <div class="poem-text" id="poem-text"></div>
+      <div class="poem-content">
+        <div class="poem-hero" id="poem-hero">
+          <img id="poem-photo" alt="" />
+        </div>
+        <div class="poem-body-name" id="poem-body-name">Earth</div>
+        <h3 id="poem-title">Title</h3>
+        <div class="poem-divider" aria-hidden="true"><span>✦</span></div>
+        <div class="birthday-stamp" id="birthday-stamp" style="display: none;">Made for your birthday</div>
+        <div class="poem-text" id="poem-text"></div>
+      </div>
     </div>
   </div>
 
-  <audio id="custom-audio" loop></audio>
+  <audio id="custom-audio" preload="auto" autoplay></audio>
 
   <script type="module">
     import * as THREE from 'three';
@@ -377,18 +85,26 @@
     import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
     // =========================================================================
-    // 1. EDIT YOUR FOLDER MP3 FILENAME & BIRTHDAY CARD MESSAGE HERE
+    // 1. MUSIC PLAYLIST & BIRTHDAY CARD MESSAGE
     // =========================================================================
-    const FOLDER_MP3_FILE = 'Die With A Smile.mp3';
-    const CUSTOM_MUSIC_URL = `./${encodeURIComponent(FOLDER_MP3_FILE)}`;
-    const CUSTOM_MUSIC_TITLE = FOLDER_MP3_FILE.replace(/\.[^.]+$/, '');
-    const FALLBACK_WATERMARK_PHOTO = './photoacy.jpg';
+    const MUSIC_PLAYLIST = [
+      { title: 'Die With A Smile', file: 'die with a smile.mp3' },
+      { title: 'A Thousand Years', file: 'A Thousand Years.mp3' },
+      { title: 'Ordinary', file: 'Ordinary.mp3' },
+      { title: 'Sailor', file: 'Sailor.mp3' },
+      { title: 'The Night We Met', file: 'The Night We Met Official Audio.mp3' }
+    ].map((track) => ({
+      ...track,
+      url: `./template/music/${encodeURIComponent(track.file)}`
+    }));
+
+    const FALLBACK_WATERMARK_PHOTO = './template/pics/Achlys1.jpg';
 
     const BIRTHDAY_CARD = {
       body: 'Birthday Star',
       title: 'Happy Birthday',
       stamp: 'For your birthday · From my orbit to yours',
-      photo: './photoacy.jpg',
+      photo: './template/pics/Achlys1.jpg',
       isBirthdayCard: true,
       text: `Out of all the light in this sky, this one is just for you.
 
@@ -407,54 +123,71 @@ Thank you for making ordinary days feel worth looking up for.`
     const defaultCamPos = new THREE.Vector3(0, 82, 175);
     camera.position.copy(defaultCamPos);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
+    controls.dampingFactor = 0.055;
     controls.minDistance = 12;
     controls.maxDistance = 520;
 
     const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(pixelRatio);
+    composer.setSize(window.innerWidth, window.innerHeight);
     composer.addPass(new RenderPass(scene, camera));
 
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      1.1,
-      0.55,
-      0.18
+      0.52,
+      0.4,
+      0.48
     );
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
 
-    scene.add(new THREE.AmbientLight(0x283355, 0.7));
+    scene.add(new THREE.AmbientLight(0x2d3a60, 0.78));
 
-    const sunLight = new THREE.PointLight(0xfff1d0, 5.2, 720, 0.28);
+    const sunLight = new THREE.PointLight(0xfff1d0, 5.4, 760, 0.26);
     sunLight.position.set(0, 0, 0);
     scene.add(sunLight);
 
-    function makePlanetTexture(baseColor, stripeColors = [], noiseAmount = 18) {
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+
+    function makePlanetTexture(baseColor, stripeColors = [], noiseAmount = 10) {
       const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 256;
+      canvas.width = 1024;
+      canvas.height = 512;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = baseColor;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       stripeColors.forEach((col, i) => {
         const y = ((i + 0.5) / stripeColors.length) * canvas.height;
-        const h = 10 + Math.random() * 24;
-        ctx.fillStyle = col;
-        ctx.globalAlpha = 0.45;
-        ctx.fillRect(0, y - h / 2, canvas.width, h);
+        const h = 44 + Math.random() * 58;
+        const grad = ctx.createLinearGradient(0, y - h, 0, y + h);
+        grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        grad.addColorStop(0.5, col);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(0, y - h, canvas.width, h * 2);
       });
 
+      // Soft atmospheric sheen
+      const sheen = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
+      sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
       ctx.globalAlpha = 1;
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const d = imgData.data;
       for (let i = 0; i < d.length; i += 4) {
@@ -467,20 +200,42 @@ Thank you for making ordinary days feel worth looking up for.`
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAnisotropy;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
       return tex;
     }
 
     function makeGlowTexture(inner, mid, outer) {
       const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
+      canvas.width = 512;
+      canvas.height = 512;
       const ctx = canvas.getContext('2d');
-      const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+      const grad = ctx.createRadialGradient(256, 256, 6, 256, 256, 256);
       grad.addColorStop(0, inner);
-      grad.addColorStop(0.35, mid);
-      grad.addColorStop(1, outer);
+      grad.addColorStop(0.32, mid);
+      grad.addColorStop(0.7, outer);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillRect(0, 0, 512, 512);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.minFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+    function makeStarTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.3, 'rgba(235,242,255,0.85)');
+      grad.addColorStop(0.65, 'rgba(180,205,255,0.2)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
       return new THREE.CanvasTexture(canvas);
     }
 
@@ -508,17 +263,28 @@ Thank you for making ordinary days feel worth looking up for.`
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
     scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
-      size: 1.25,
+      size: 2.35,
+      map: makeStarTexture(),
       vertexColors: true,
       transparent: true,
-      opacity: 0.9
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
     })));
 
-    // Pink glowing Birthday Star (30% larger than 1.175 / 8.5)
-    const birthdayStarPos = new THREE.Vector3(154, 9, -22);
+    // Pink glowing Birthday Star — prominently placed right of the Sun, visible on load & Reset View
+    const birthdayStarPos = new THREE.Vector3(58, 16, 22);
+    const birthdayTex = makePlanetTexture('#e467be', ['#ff9ee4', '#c943a2', '#ffc2ef', '#a8368d'], 12);
     const birthdayStarMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(1.5275, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xff8ce0 })
+      new THREE.SphereGeometry(3.4, 48, 48),
+      new THREE.MeshStandardMaterial({
+        map: birthdayTex,
+        emissive: new THREE.Color(0xc83ea0),
+        emissiveMap: birthdayTex,
+        emissiveIntensity: 0.36,
+        roughness: 0.55,
+        metalness: 0.08
+      })
     );
     birthdayStarMesh.position.copy(birthdayStarPos);
     birthdayStarMesh.userData.poem = BIRTHDAY_CARD;
@@ -527,14 +293,156 @@ Thank you for making ordinary days feel worth looking up for.`
 
     const birthdayGlowSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
-        map: makeGlowTexture('rgba(255,220,248,0.98)', 'rgba(255,95,205,0.62)', 'rgba(0,0,0,0)'),
+        map: makeGlowTexture('rgba(255,155,225,0.42)', 'rgba(255,80,195,0.18)', 'rgba(255,80,195,0.03)'),
         blending: THREE.AdditiveBlending,
         depthWrite: false
       })
     );
     birthdayGlowSprite.position.copy(birthdayStarPos);
-    birthdayGlowSprite.scale.set(11.05, 11.05, 1);
+    birthdayGlowSprite.scale.set(14.5, 14.5, 1);
     scene.add(birthdayGlowSprite);
+
+    // Orbiting pixel sparkles around the Birthday Star to make it feel alive
+    const bdaySparkleCount = 48;
+    const bdaySparklePositions = new Float32Array(bdaySparkleCount * 3);
+    const bdaySparkleColors = new Float32Array(bdaySparkleCount * 3);
+    const bdaySparklePalette = [
+      new THREE.Color(0xffa6eb),
+      new THREE.Color(0xffe082),
+      new THREE.Color(0xffffff),
+      new THREE.Color(0xff6ec7)
+    ];
+    for (let i = 0; i < bdaySparkleCount; i++) {
+      const a = (i / bdaySparkleCount) * Math.PI * 2;
+      const r = 5.4 + Math.random() * 4.2;
+      const y = (Math.random() - 0.5) * 3.8;
+      bdaySparklePositions[i * 3] = Math.cos(a) * r;
+      bdaySparklePositions[i * 3 + 1] = y;
+      bdaySparklePositions[i * 3 + 2] = Math.sin(a) * r;
+      const c = bdaySparklePalette[i % bdaySparklePalette.length];
+      bdaySparkleColors[i * 3] = c.r;
+      bdaySparkleColors[i * 3 + 1] = c.g;
+      bdaySparkleColors[i * 3 + 2] = c.b;
+    }
+    const bdaySparkleGeo = new THREE.BufferGeometry();
+    bdaySparkleGeo.setAttribute('position', new THREE.BufferAttribute(bdaySparklePositions, 3));
+    bdaySparkleGeo.setAttribute('color', new THREE.BufferAttribute(bdaySparkleColors, 3));
+    const birthdaySparkles = new THREE.Points(
+      bdaySparkleGeo,
+      new THREE.PointsMaterial({
+        size: 1.5,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    birthdaySparkles.position.copy(birthdayStarPos);
+    scene.add(birthdaySparkles);
+
+    // Pixelated animated "HAPPY BIRTHDAY" floating banner above the Birthday Star
+    const PIXEL_FONT = {
+      'A': ['01110','10001','10001','11111','10001','10001','10001'],
+      'B': ['11110','10001','10001','11110','10001','10001','11110'],
+      'D': ['11110','10001','10001','10001','10001','10001','11110'],
+      'H': ['10001','10001','10001','11111','10001','10001','10001'],
+      'I': ['11111','00100','00100','00100','00100','00100','11111'],
+      'P': ['11110','10001','10001','11110','10000','10000','10000'],
+      'R': ['11110','10001','10001','11110','10100','10010','10001'],
+      'T': ['11111','00100','00100','00100','00100','00100','00100'],
+      'Y': ['10001','10001','01010','00100','00100','00100','00100'],
+      '♥': ['01010','11111','11111','11111','01110','00100','00000'],
+      ' ': ['000','000','000','000','000','000','000']
+    };
+
+    const bdayCanvas = document.createElement('canvas');
+    bdayCanvas.width = 128;
+    bdayCanvas.height = 36;
+    const bdayCtx = bdayCanvas.getContext('2d');
+    bdayCtx.imageSmoothingEnabled = false;
+
+    const bdayLabelTex = new THREE.CanvasTexture(bdayCanvas);
+    bdayLabelTex.colorSpace = THREE.SRGBColorSpace;
+    bdayLabelTex.minFilter = THREE.NearestFilter;
+    bdayLabelTex.magFilter = THREE.NearestFilter;
+    bdayLabelTex.generateMipmaps = false;
+
+    const birthdayLabelSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: bdayLabelTex,
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    birthdayLabelSprite.position.set(birthdayStarPos.x, birthdayStarPos.y + 8.6, birthdayStarPos.z);
+    birthdayLabelSprite.scale.set(28, 7.875, 1);
+    birthdayLabelSprite.userData.poem = BIRTHDAY_CARD;
+    scene.add(birthdayLabelSprite);
+    clickableMeshes.push(birthdayLabelSprite);
+
+    const BDAY_ROW1 = '♥ HAPPY ♥';
+    const BDAY_ROW2 = 'BIRTHDAY';
+    const bdayPixelColors = ['#f58bd6', '#f2cb6d', '#e8e0ff', '#eb5cb8', '#c09bff'];
+
+    function drawPixelRow(text, centerY, t) {
+      const charGap = 1;
+      let totalWidth = -charGap;
+      for (const ch of text) {
+        const g = PIXEL_FONT[ch] || PIXEL_FONT[' '];
+        totalWidth += g[0].length + charGap;
+      }
+      let cursorX = Math.floor((bdayCanvas.width - totalWidth) / 2);
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const glyph = PIXEL_FONT[ch] || PIXEL_FONT[' '];
+        const bounce = Math.round(Math.sin(t * 4.2 + i * 0.65) * 1.15);
+        const colIdx = Math.floor(t * 3 + i) % bdayPixelColors.length;
+        const fill = ch === '♥' ? (Math.sin(t * 6 + i) > 0 ? '#ff4fb8' : '#ff9ee5') : bdayPixelColors[colIdx];
+
+        for (let row = 0; row < glyph.length; row++) {
+          for (let col = 0; col < glyph[row].length; col++) {
+            if (glyph[row][col] === '1') {
+              // Crisp dark pixel drop-shadow for readability
+              bdayCtx.fillStyle = 'rgba(22, 6, 30, 0.9)';
+              bdayCtx.fillRect(cursorX + col + 1, centerY + row + bounce + 1, 1, 1);
+              bdayCtx.fillStyle = fill;
+              bdayCtx.fillRect(cursorX + col, centerY + row + bounce, 1, 1);
+            }
+          }
+        }
+        cursorX += glyph[0].length + charGap;
+      }
+    }
+
+    function updateBirthdayPixelCanvas(elapsed) {
+      bdayCtx.clearRect(0, 0, bdayCanvas.width, bdayCanvas.height);
+
+      // Animated twinkling corner pixel sparkles
+      const sparkles = [
+        [8, 6], [118, 7], [16, 28], [110, 27], [6, 18], [121, 19], [30, 4], [97, 5]
+      ];
+      sparkles.forEach(([sx, sy], idx) => {
+        const phase = Math.sin(elapsed * 5.2 + idx * 1.7);
+        if (phase > -0.1) {
+          bdayCtx.fillStyle = idx % 2 === 0 ? '#ffe680' : '#ffb8ee';
+          bdayCtx.fillRect(sx, sy, 1, 1);
+          if (phase > 0.55) {
+            bdayCtx.fillRect(sx - 1, sy, 1, 1);
+            bdayCtx.fillRect(sx + 1, sy, 1, 1);
+            bdayCtx.fillRect(sx, sy - 1, 1, 1);
+            bdayCtx.fillRect(sx, sy + 1, 1, 1);
+          }
+        }
+      });
+
+      drawPixelRow(BDAY_ROW1, 8, elapsed);
+      drawPixelRow(BDAY_ROW2, 20, elapsed + 0.9);
+      bdayLabelTex.needsUpdate = true;
+    }
+
+    updateBirthdayPixelCanvas(0);
 
     const sunTex = makePlanetTexture('#ffb32e', ['#ff6a00', '#ffd566', '#ff8c1a', '#ffe399'], 40);
     const sunMesh = new THREE.Mesh(
@@ -551,7 +459,7 @@ Thank you for making ordinary days feel worth looking up for.`
     sunMesh.userData.poem = {
       body: 'The Sun',
       title: 'She walks in beauty',
-      photo: './Achlys1.jpg',
+      photo: './template/pics/Achlys1.jpg',
       text: `She walks in beauty, like the night
 Of cloudless climes and starry skies;
 And all that’s best of dark and bright
@@ -593,7 +501,7 @@ A heart whose love is innocent!`
         poem: {
           body: 'Mercury',
           title: 'To Helen',
-          photo: './Achlys1.jpg',
+          photo: './template/pics/Achlys1.jpg',
           text: `Helen, thy beauty is to me
    Like those Nicéan barks of yore,
 That gently, o'er a perfumed sea,
@@ -619,7 +527,7 @@ The agate lamp within thy hand!
         poem: {
           body: 'Venus',
           title: 'She Was a Phantom of Delight',
-          photo: './Achlys2.jpg',
+          photo: './template/pics/Achlys2.jpg',
           text: `She was a Phantom of delight
 When first she gleamed upon my sight;
 A lovely Apparition, sent
@@ -659,7 +567,7 @@ With something of angelic light.`
         poem: {
           body: 'Earth',
           title: 'Remember',
-          photo: './Achlys3.jpg',
+          photo: './template/pics/Achlys3.jpg',
           text: `do you think you'll forget me someday when we are grown, and we live in different states?" she asked.
 
 "i don't think so," i said.
@@ -675,7 +583,7 @@ i will remember you every time someone makes me laugh or each time someone gives
         poem: {
           body: 'Mars',
           title: 'Annabel Lee',
-          photo: './Achlys4.jpg',
+          photo: './template/pics/Achlys4.jpg',
           text: `It was many and many a year ago,
    In a kingdom by the sea,
 That a maiden there lived whom you may know
@@ -730,7 +638,7 @@ And so, all the night-tide, I lie down by the side
         poem: {
           body: 'Jupiter',
           title: 'When You Are Old',
-          photo: './Achlys5.jpg',
+          photo: './template/pics/Achlys5.jpg',
           text: `When you are old and grey and full of sleep,
 And nodding by the fire, take down this book,
 And slowly read, and dream of the soft look
@@ -754,7 +662,7 @@ And hid his face amid a crowd of stars.`
         poem: {
           body: 'Saturn',
           title: 'Bright star',
-          photo: './Achlys6.jpg',
+          photo: './template/pics/Achlys6.jpg',
           text: `Bright star, would I were stedfast as thou art—
          Not in lone splendour hung aloft the night
 And watching, with eternal lids apart,
@@ -778,7 +686,7 @@ And so live ever—or else swoon to death.`
         poem: {
           body: 'Uranus',
           title: 'Twilight Trance',
-          photo: './Achlys7.jpg',
+          photo: './template/pics/Achlys7.jpg',
           text: `In twilight's glow, where shadows dance,
 There lies a realm of mystic trance.
 Where dreams take flight on wings unseen,
@@ -807,7 +715,7 @@ Illuminate with wonder and surprise`
         poem: {
           body: 'Neptune',
           title: 'I Know We Only Just Met',
-          photo: './Achlys8.jpg',
+          photo: './template/pics/Achlys8.jpg',
           text: `I know we only just met, and I don't mean to move too fast, but I couldn't sleep last night because I don't know your middle name or how you take your coffee. And for some reason, there's nothing in the world I would like to know more, except maybe how your hair looks when it's messy in the morning, and what makes you laugh until you cry, or what makes you laugh when you're crying. Either or both or all of those facts would be fine. And I know we only just met, and I don't mean to move too fast, but I couldn't focus this morning because I need to know your preference in takeout food and the dreams you'd never say out loud but secretly wish to come true. And if I were to buy you flowers, would you want them to be blue? And I know we only just met, and I don't mean to move too fast, but suddenly your voice is in my head playing on repeat. And I'll probably never say this out loud, and I should probably get some sleep. It's just that suddenly everything that's significant to you is significant to me.`
         }
       }
@@ -820,17 +728,30 @@ Illuminate with wonder and surprise`
       pivot.rotation.y = (idx * Math.PI * 0.72) % (Math.PI * 2);
       scene.add(pivot);
 
-      const tex = makePlanetTexture(p.color, p.stripes, 24);
+      // Subtle orbit guide ring
+      const orbitRingGeo = new THREE.RingGeometry(p.distance - 0.08, p.distance + 0.08, 160);
+      const orbitRingMat = new THREE.MeshBasicMaterial({
+        color: 0x7a98e6,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false
+      });
+      const orbitRing = new THREE.Mesh(orbitRingGeo, orbitRingMat);
+      orbitRing.rotation.x = Math.PI / 2;
+      scene.add(orbitRing);
+
+      const tex = makePlanetTexture(p.color, p.stripes, 10);
       const mat = new THREE.MeshStandardMaterial({
         map: tex,
         emissive: new THREE.Color(p.emissive),
         emissiveIntensity: p.emissiveIntensity,
-        roughness: 0.78,
+        roughness: 0.72,
         metalness: 0.05
       });
 
       const basePos = new THREE.Vector3(p.distance, 0, 0);
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius, 40, 40), mat);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius, 64, 64), mat);
       mesh.position.copy(basePos);
       mesh.userData.poem = p.poem;
       pivot.add(mesh);
@@ -889,7 +810,7 @@ Illuminate with wonder and surprise`
         moonMesh.userData.poem = {
           body: 'The Moon',
           title: 'A Red, Red Rose',
-          photo: './Achlys8.jpg',
+          photo: './template/pics/Achlys8.jpg',
           text: `O my Luve is like a red, red rose
    That’s newly sprung in June;
 O my Luve is like the melody
@@ -945,34 +866,79 @@ And I will come again, my luve,
     const poemModal = document.getElementById('poem-modal');
     const modalClose = document.getElementById('modal-close');
     const poemWatermark = document.getElementById('poem-watermark');
-    const poemScrim = document.getElementById('poem-scrim');
+    const poemHero = document.getElementById('poem-hero');
+    const poemPhoto = document.getElementById('poem-photo');
+    const poemContent = document.querySelector('.poem-content');
     const poemBodyName = document.getElementById('poem-body-name');
     const poemTitle = document.getElementById('poem-title');
     const birthdayStamp = document.getElementById('birthday-stamp');
     const poemText = document.getElementById('poem-text');
 
-    function setWatermarkState(active) {
+    let closeTimer = null;
+    let focusState = null; // { targetCam, targetLook }
+    let returnView = null; // { camPos, lookAt }
+    let tapPulse = null; // { mesh, time }
+
+    function setPhotoState(active) {
       poemWatermark.classList.toggle('has-photo', active);
-      poemScrim.classList.toggle('has-photo', active);
+      poemHero.classList.toggle('has-photo', active);
     }
 
-    poemWatermark.addEventListener('error', () => {
-      if (poemWatermark.dataset.triedFallback !== '1' && FALLBACK_WATERMARK_PHOTO) {
-        poemWatermark.dataset.triedFallback = '1';
-        poemWatermark.src = FALLBACK_WATERMARK_PHOTO;
-        return;
+    function applyPhotoWithFallback(imgEl, src, onFail) {
+      imgEl.dataset.triedFallback = '0';
+      imgEl.onerror = () => {
+        if (imgEl.dataset.triedFallback !== '1' && FALLBACK_WATERMARK_PHOTO) {
+          imgEl.dataset.triedFallback = '1';
+          imgEl.src = FALLBACK_WATERMARK_PHOTO;
+          return;
+        }
+        imgEl.removeAttribute('src');
+        if (onFail) onFail();
+      };
+      imgEl.src = src;
+    }
+
+    function triggerFocusAnimation(mesh) {
+      const worldPos = new THREE.Vector3();
+      mesh.getWorldPosition(worldPos);
+
+      if (!returnView) {
+        returnView = {
+          camPos: camera.position.clone(),
+          lookAt: controls.target.clone()
+        };
       }
-      poemWatermark.removeAttribute('src');
-      setWatermarkState(false);
-    });
+
+      const dirFromTarget = camera.position.clone().sub(worldPos);
+      if (dirFromTarget.lengthSq() < 0.01) dirFromTarget.set(0, 0.4, 1);
+      dirFromTarget.normalize();
+
+      const dist = mesh === birthdayLabelSprite || mesh === birthdayStarMesh ? 48 : 38;
+      focusState = {
+        targetCam: worldPos.clone().addScaledVector(dirFromTarget, dist).add(new THREE.Vector3(0, 6, 0)),
+        targetLook: worldPos.clone()
+      };
+
+      // Subtle celebratory pulse on the tapped celestial body (skip sprite banner)
+      if (mesh.isMesh) {
+        tapPulse = { mesh, time: 0 };
+      }
+    }
 
     function openPoemModal(mesh) {
       const poem = mesh.userData.poem;
       if (!poem) return;
+
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+
       poemModal.classList.toggle('birthday-card', Boolean(poem.isBirthdayCard));
       poemBodyName.textContent = poem.body;
       poemTitle.textContent = poem.title;
       poemText.textContent = poem.text;
+      poemContent.scrollTop = 0;
 
       if (poem.isBirthdayCard && poem.stamp) {
         birthdayStamp.textContent = poem.stamp;
@@ -981,20 +947,42 @@ And I will come again, my luve,
         birthdayStamp.style.display = 'none';
       }
 
-      poemWatermark.dataset.triedFallback = '0';
       const photoSrc = poem.photo || FALLBACK_WATERMARK_PHOTO;
       if (photoSrc) {
-        poemWatermark.src = photoSrc;
-        setWatermarkState(true);
+        setPhotoState(true);
+        applyPhotoWithFallback(poemWatermark, photoSrc, () => setPhotoState(false));
+        applyPhotoWithFallback(poemPhoto, photoSrc, () => setPhotoState(false));
       } else {
         poemWatermark.removeAttribute('src');
-        setWatermarkState(false);
+        poemPhoto.removeAttribute('src');
+        setPhotoState(false);
       }
+
+      // Restart entrance animation cleanly
+      modalBackdrop.classList.remove('closing', 'open');
+      void modalBackdrop.offsetWidth;
       modalBackdrop.classList.add('open');
+
+      triggerFocusAnimation(mesh);
     }
 
     function closePoemModal() {
+      if (!modalBackdrop.classList.contains('open') || modalBackdrop.classList.contains('closing')) return;
       modalBackdrop.classList.remove('open');
+      modalBackdrop.classList.add('closing');
+
+      if (returnView) {
+        focusState = {
+          targetCam: returnView.camPos.clone(),
+          targetLook: returnView.lookAt.clone()
+        };
+        returnView = null;
+      }
+
+      closeTimer = setTimeout(() => {
+        modalBackdrop.classList.remove('closing');
+        closeTimer = null;
+      }, 220);
     }
 
     modalClose.addEventListener('click', closePoemModal);
@@ -1136,11 +1124,17 @@ And I will come again, my luve,
 
     bloomBtn.addEventListener('click', () => {
       bloomEnabled = !bloomEnabled;
-      bloomPass.strength = bloomEnabled ? 1.1 : 0;
+      bloomPass.strength = bloomEnabled ? 0.52 : 0;
       bloomBtn.textContent = bloomEnabled ? 'Bloom: On' : 'Bloom: Off';
     });
 
+    controls.addEventListener('start', () => {
+      focusState = null;
+    });
+
     resetViewBtn.addEventListener('click', () => {
+      focusState = null;
+      returnView = null;
       camera.position.copy(defaultCamPos);
       controls.target.set(0, 0, 0);
       controls.update();
@@ -1156,15 +1150,26 @@ And I will come again, my luve,
     // =========================================================================
     const audioEl = document.getElementById('custom-audio');
     const fileInput = document.getElementById('audio-file-input');
+    const trackSelect = document.getElementById('track-select');
+    const musicPrevBtn = document.getElementById('music-prev');
     const musicToggleBtn = document.getElementById('music-toggle');
+    const musicNextBtn = document.getElementById('music-next');
     const musicMuteBtn = document.getElementById('music-mute');
-    const musicPresetBtn = document.getElementById('music-preset');
     const trackNameEl = document.getElementById('track-name');
     const volumeSlider = document.getElementById('volume-slider');
     const volumeValue = document.getElementById('volume-value');
 
     let objectUrl = null;
+    let currentTrackIndex = 0;
+    let usingCustomFile = false;
     audioEl.volume = parseFloat(volumeSlider.value);
+
+    MUSIC_PLAYLIST.forEach((track, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = track.title;
+      trackSelect.appendChild(opt);
+    });
 
     function syncMusicButtons() {
       const isPlaying = !audioEl.paused && !audioEl.ended;
@@ -1172,23 +1177,77 @@ And I will come again, my luve,
       musicMuteBtn.textContent = audioEl.muted ? 'Unmute' : 'Mute';
     }
 
-    async function loadAndPlayUrl(url, title) {
-      if (objectUrl) {
+    let awaitingGesture = false;
+    const gestureEvents = ['pointerdown', 'keydown', 'touchstart', 'click'];
+
+    function removeGestureListeners() {
+      gestureEvents.forEach((evt) => {
+        window.removeEventListener(evt, resumeOnFirstGesture, true);
+      });
+      awaitingGesture = false;
+    }
+
+    function resumeOnFirstGesture() {
+      if (!awaitingGesture) return;
+      audioEl.play().then(() => {
+        const track = MUSIC_PLAYLIST[currentTrackIndex];
+        trackNameEl.textContent = usingCustomFile
+          ? trackNameEl.textContent.replace(/\s*\(tap anywhere to start\)$/, '')
+          : (track ? track.title : trackNameEl.textContent);
+        removeGestureListeners();
+        syncMusicButtons();
+      }).catch(() => {});
+    }
+
+    function armGestureAutoplay(title) {
+      trackNameEl.textContent = `${title} (tap anywhere to start)`;
+      if (awaitingGesture) return;
+      awaitingGesture = true;
+      gestureEvents.forEach((evt) => {
+        window.addEventListener(evt, resumeOnFirstGesture, true);
+      });
+    }
+
+    async function loadAndPlayUrl(url, title, autoPlay = true) {
+      if (objectUrl && url !== objectUrl) {
         URL.revokeObjectURL(objectUrl);
         objectUrl = null;
       }
       audioEl.src = url;
       trackNameEl.textContent = title;
-      try {
-        await audioEl.play();
-      } catch (err) {
-        trackNameEl.textContent = `${title} (click Play or check file)`;
+      if (autoPlay) {
+        try {
+          await audioEl.play();
+          removeGestureListeners();
+        } catch (err) {
+          armGestureAutoplay(title);
+        }
       }
       syncMusicButtons();
     }
 
-    musicPresetBtn.addEventListener('click', () => {
-      loadAndPlayUrl(CUSTOM_MUSIC_URL, CUSTOM_MUSIC_TITLE);
+    function playTrackByIndex(index, autoPlay = true) {
+      if (!MUSIC_PLAYLIST.length) return;
+      usingCustomFile = false;
+      currentTrackIndex = (index + MUSIC_PLAYLIST.length) % MUSIC_PLAYLIST.length;
+      trackSelect.value = String(currentTrackIndex);
+      const track = MUSIC_PLAYLIST[currentTrackIndex];
+      loadAndPlayUrl(track.url, track.title, autoPlay);
+    }
+
+    // Immediately start playing on open (falls back to first tap anywhere if browser blocks autoplay)
+    playTrackByIndex(0, true);
+
+    trackSelect.addEventListener('change', () => {
+      playTrackByIndex(parseInt(trackSelect.value, 10), true);
+    });
+
+    musicPrevBtn.addEventListener('click', () => {
+      playTrackByIndex(currentTrackIndex - 1, true);
+    });
+
+    musicNextBtn.addEventListener('click', () => {
+      playTrackByIndex(currentTrackIndex + 1, true);
     });
 
     fileInput.addEventListener('change', () => {
@@ -1196,12 +1255,13 @@ And I will come again, my luve,
       if (!file) return;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = URL.createObjectURL(file);
-      loadAndPlayUrl(objectUrl, file.name.replace(/\.[^.]+$/, ''));
+      usingCustomFile = true;
+      loadAndPlayUrl(objectUrl, file.name.replace(/\.[^.]+$/, ''), true);
     });
 
     musicToggleBtn.addEventListener('click', async () => {
       if (!audioEl.src) {
-        await loadAndPlayUrl(CUSTOM_MUSIC_URL, CUSTOM_MUSIC_TITLE);
+        playTrackByIndex(currentTrackIndex, true);
         return;
       }
       if (audioEl.paused) {
@@ -1229,8 +1289,17 @@ And I will come again, my luve,
 
     audioEl.addEventListener('play', syncMusicButtons);
     audioEl.addEventListener('pause', syncMusicButtons);
+    audioEl.addEventListener('ended', () => {
+      if (usingCustomFile) {
+        audioEl.currentTime = 0;
+        audioEl.play().catch(() => {});
+      } else {
+        playTrackByIndex(currentTrackIndex + 1, true);
+      }
+    });
     audioEl.addEventListener('error', () => {
-      trackNameEl.textContent = `Missing: ${FOLDER_MP3_FILE}`;
+      const track = MUSIC_PLAYLIST[currentTrackIndex];
+      trackNameEl.textContent = `Missing: ${track ? track.file : 'audio file'}`;
       syncMusicButtons();
     });
 
@@ -1238,22 +1307,37 @@ And I will come again, my luve,
     // 3. RESIZE & ANIMATION LOOP
     // =========================================================================
     window.addEventListener('resize', () => {
+      const pr = Math.min(window.devicePixelRatio || 1, 2);
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(pr);
       renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setPixelRatio(pr);
       composer.setSize(window.innerWidth, window.innerHeight);
       bloomPass.resolution.set(window.innerWidth, window.innerHeight);
     });
 
     const clock = new THREE.Clock();
+    let lastBdayFrame = -1;
 
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
-      const pulse = 1 + 0.14 * Math.sin(elapsed * 2.2);
-      birthdayGlowSprite.scale.set(11.05 * pulse, 11.05 * pulse, 1);
+      const pulse = 1 + 0.1 * Math.sin(elapsed * 2.2);
+      birthdayGlowSprite.scale.set(14.5 * pulse, 14.5 * pulse, 1);
+      birthdayStarMesh.rotation.y += dt * 0.45;
+      birthdayStarMesh.scale.setScalar(1 + 0.03 * Math.sin(elapsed * 3.1));
+      birthdaySparkles.rotation.y += dt * 0.55;
+      birthdaySparkles.rotation.x = Math.sin(elapsed * 0.8) * 0.18;
+      birthdayLabelSprite.position.y = birthdayStarPos.y + 8.6 + Math.sin(elapsed * 2.4) * 0.65;
+
+      // Update pixelated HAPPY BIRTHDAY banner at crisp retro animation cadence
+      if (elapsed - lastBdayFrame >= 0.06) {
+        lastBdayFrame = elapsed;
+        updateBirthdayPixelCanvas(elapsed);
+      }
 
       if (!paused && speed > 0) {
         const step = dt * speed;
@@ -1276,6 +1360,35 @@ And I will come again, my luve,
         }
         entry.mesh.position.copy(entry.basePos).add(entry.dragOffset);
       });
+
+      // Celebratory scale pop when a celestial body is tapped
+      if (tapPulse) {
+        tapPulse.time += dt;
+        const duration = 0.52;
+        if (tapPulse.time >= duration) {
+          if (tapPulse.mesh !== birthdayStarMesh) {
+            tapPulse.mesh.scale.setScalar(1);
+          }
+          tapPulse = null;
+        } else {
+          const p = tapPulse.time / duration;
+          const bump = 1 + Math.sin(p * Math.PI) * 0.22;
+          tapPulse.mesh.scale.setScalar(bump);
+        }
+      }
+
+      // Smooth camera focus glide on open/close
+      if (focusState) {
+        const glide = 1 - Math.exp(-5.5 * dt);
+        camera.position.lerp(focusState.targetCam, glide);
+        controls.target.lerp(focusState.targetLook, glide);
+        if (
+          camera.position.distanceTo(focusState.targetCam) < 0.25 &&
+          controls.target.distanceTo(focusState.targetLook) < 0.25
+        ) {
+          focusState = null;
+        }
+      }
 
       controls.update();
       composer.render();
