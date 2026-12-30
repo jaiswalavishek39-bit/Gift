@@ -6,6 +6,80 @@
   <title>ACHLYS — Clickable Poems + Custom Music</title>
   <link rel="stylesheet" href="./styles.css" />
 
+  <style>
+    .secret-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at center, rgba(255, 165, 65, 0.16), rgba(3, 4, 14, 0.72));
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+    .secret-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .secret-card {
+      max-width: 540px;
+      width: 100%;
+      text-align: center;
+      padding: 32px 28px;
+      border-radius: 20px;
+      background: rgba(12, 10, 24, 0.84);
+      border: 1px solid rgba(255, 200, 120, 0.45);
+      box-shadow: 0 0 45px rgba(255, 130, 60, 0.25), 0 0 90px rgba(255, 95, 190, 0.16);
+      backdrop-filter: blur(12px);
+      transform: translateY(16px) scale(0.96);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      color: #fff5e8;
+    }
+    .secret-overlay.open .secret-card {
+      transform: translateY(0) scale(1);
+    }
+    .secret-kicker {
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #ffbe73;
+      margin-bottom: 10px;
+    }
+    .secret-title {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 4vw, 34px);
+      line-height: 1.2;
+      font-weight: 700;
+      background: linear-gradient(90deg, #ffe29f, #ff8ad4, #9be7ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .secret-sub {
+      margin: 0 0 22px;
+      font-size: 14px;
+      color: rgba(255, 240, 224, 0.82);
+    }
+    .secret-btn {
+      cursor: pointer;
+      border: 1px solid rgba(255, 214, 150, 0.55);
+      background: rgba(255, 180, 90, 0.16);
+      color: #fff6ea;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    .secret-btn:hover {
+      background: rgba(255, 180, 90, 0.3);
+      transform: translateY(-1px);
+    }
+  </style>
+
   <script type="importmap">
     {
       "imports": {
@@ -74,6 +148,15 @@
     </div>
   </div>
 
+  <div class="secret-overlay" id="secret-overlay" role="dialog" aria-modal="true" aria-labelledby="secret-title">
+    <div class="secret-card">
+      <div class="secret-kicker">✦ Supernova Discovery ✦</div>
+      <h2 class="secret-title" id="secret-title">Secret ending unlock: Happy Birthday, Achlys.</h2>
+      <p class="secret-sub" id="secret-sub">You fed a world into the Sun and lit up the whole sky.</p>
+      <button class="secret-btn" id="secret-close" type="button">Return to Orbit</button>
+    </div>
+  </div>
+
   <audio id="custom-audio" preload="auto" autoplay></audio>
 
   <script type="module">
@@ -115,6 +198,8 @@ and every good thing you keep to yourself.
 Thank you for making ordinary days feel worth looking up for.`
     };
 
+    const BLOOM_STRENGTH = 0.52;
+
     const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x02030a);
@@ -144,7 +229,7 @@ Thank you for making ordinary days feel worth looking up for.`
 
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.52,
+      BLOOM_STRENGTH,
       0.4,
       0.48
     );
@@ -179,7 +264,6 @@ Thank you for making ordinary days feel worth looking up for.`
         ctx.fillRect(0, y - h, canvas.width, h * 2);
       });
 
-      // Soft atmospheric sheen
       const sheen = ctx.createLinearGradient(0, 0, 0, canvas.height);
       sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
       sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
@@ -242,10 +326,14 @@ Thank you for making ordinary days feel worth looking up for.`
     const clickableMeshes = [];
     const draggableEntries = new Map();
 
-    // Normal starfield
+    // HDR-boosted twinkling starfield
     const starCount = 4500;
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
+    const starPhases = new Float32Array(starCount);
+    const starSpeeds = new Float32Array(starCount);
+    const starSizes = new Float32Array(starCount);
+
     for (let i = 0; i < starCount; i++) {
       const r = 240 + Math.random() * 620;
       const theta = Math.random() * Math.PI * 2;
@@ -254,25 +342,66 @@ Thank you for making ordinary days feel worth looking up for.`
       starPositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
       starPositions[i * 3 + 2] = r * Math.cos(phi);
 
-      const tint = 0.78 + Math.random() * 0.22;
+      const isHeroStar = Math.random() < 0.14;
+      const tint = isHeroStar ? 1.45 + Math.random() * 0.65 : 0.95 + Math.random() * 0.35;
       starColors[i * 3] = tint;
-      starColors[i * 3 + 1] = tint * (0.9 + Math.random() * 0.1);
-      starColors[i * 3 + 2] = 1.0;
+      starColors[i * 3 + 1] = tint * (0.92 + Math.random() * 0.08);
+      starColors[i * 3 + 2] = tint * 1.05;
+
+      starPhases[i] = Math.random() * Math.PI * 2;
+      starSpeeds[i] = 0.8 + Math.random() * 2.8;
+      starSizes[i] = isHeroStar ? 4.4 + Math.random() * 2.6 : 2.1 + Math.random() * 2.2;
     }
+
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
-      size: 2.35,
-      map: makeStarTexture(),
-      vertexColors: true,
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhases, 1));
+    starGeo.setAttribute('aSpeed', new THREE.BufferAttribute(starSpeeds, 1));
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
+
+    const starShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPixelRatio: { value: pixelRatio },
+        uMap: { value: makeStarTexture() }
+      },
+      vertexShader: `
+        attribute vec3 color;
+        attribute float aPhase;
+        attribute float aSpeed;
+        attribute float aSize;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          vColor = color;
+          float wave = 0.5 + 0.5 * sin(uTime * aSpeed + aPhase);
+          vTwinkle = mix(0.28, 1.35, pow(wave, 1.6));
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (260.0 / max(1.0, -mvPosition.z));
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          vec4 tex = texture2D(uMap, gl_PointCoord);
+          if (tex.a < 0.02) discard;
+          gl_FragColor = vec4(vColor * vTwinkle * tex.rgb, tex.a);
+        }
+      `,
       transparent: true,
-      opacity: 0.92,
       depthWrite: false,
       blending: THREE.AdditiveBlending
-    })));
+    });
 
-    // Pink glowing Birthday Star — prominently placed right of the Sun, visible on load & Reset View
+    scene.add(new THREE.Points(starGeo, starShaderMat));
+
+    // Pink glowing Birthday Star
     const birthdayStarPos = new THREE.Vector3(58, 16, 22);
     const birthdayTex = makePlanetTexture('#e467be', ['#ff9ee4', '#c943a2', '#ffc2ef', '#a8368d'], 12);
     const birthdayStarMesh = new THREE.Mesh(
@@ -291,6 +420,7 @@ Thank you for making ordinary days feel worth looking up for.`
     scene.add(birthdayStarMesh);
     clickableMeshes.push(birthdayStarMesh);
 
+    const BIRTHDAY_GLOW_BASE = 14.5;
     const birthdayGlowSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: makeGlowTexture('rgba(255,155,225,0.42)', 'rgba(255,80,195,0.18)', 'rgba(255,80,195,0.03)'),
@@ -299,10 +429,9 @@ Thank you for making ordinary days feel worth looking up for.`
       })
     );
     birthdayGlowSprite.position.copy(birthdayStarPos);
-    birthdayGlowSprite.scale.set(14.5, 14.5, 1);
+    birthdayGlowSprite.scale.set(BIRTHDAY_GLOW_BASE, BIRTHDAY_GLOW_BASE, 1);
     scene.add(birthdayGlowSprite);
 
-    // Orbiting pixel sparkles around the Birthday Star to make it feel alive
     const bdaySparkleCount = 48;
     const bdaySparklePositions = new Float32Array(bdaySparkleCount * 3);
     const bdaySparkleColors = new Float32Array(bdaySparkleCount * 3);
@@ -341,7 +470,6 @@ Thank you for making ordinary days feel worth looking up for.`
     birthdaySparkles.position.copy(birthdayStarPos);
     scene.add(birthdaySparkles);
 
-    // Pixelated animated "HAPPY BIRTHDAY" floating banner above the Birthday Star
     const PIXEL_FONT = {
       'A': ['01110','10001','10001','11111','10001','10001','10001'],
       'B': ['11110','10001','10001','11110','10001','10001','11110'],
@@ -404,7 +532,6 @@ Thank you for making ordinary days feel worth looking up for.`
         for (let row = 0; row < glyph.length; row++) {
           for (let col = 0; col < glyph[row].length; col++) {
             if (glyph[row][col] === '1') {
-              // Crisp dark pixel drop-shadow for readability
               bdayCtx.fillStyle = 'rgba(22, 6, 30, 0.9)';
               bdayCtx.fillRect(cursorX + col + 1, centerY + row + bounce + 1, 1, 1);
               bdayCtx.fillStyle = fill;
@@ -419,7 +546,6 @@ Thank you for making ordinary days feel worth looking up for.`
     function updateBirthdayPixelCanvas(elapsed) {
       bdayCtx.clearRect(0, 0, bdayCanvas.width, bdayCanvas.height);
 
-      // Animated twinkling corner pixel sparkles
       const sparkles = [
         [8, 6], [118, 7], [16, 28], [110, 27], [6, 18], [121, 19], [30, 4], [97, 5]
       ];
@@ -445,8 +571,9 @@ Thank you for making ordinary days feel worth looking up for.`
     updateBirthdayPixelCanvas(0);
 
     const sunTex = makePlanetTexture('#ffb32e', ['#ff6a00', '#ffd566', '#ff8c1a', '#ffe399'], 40);
+    const SUN_RADIUS = 8.5;
     const sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(8.5, 64, 64),
+      new THREE.SphereGeometry(SUN_RADIUS, 64, 64),
       new THREE.MeshStandardMaterial({
         map: sunTex,
         emissive: new THREE.Color(0xffb347),
@@ -722,24 +849,13 @@ Illuminate with wonder and surprise`
     ];
 
     const planets = [];
+    let earthPlanet = null;
+    const lastSafeEarthWorldPos = new THREE.Vector3(42, 0, 0);
 
     planetDefs.forEach((p, idx) => {
       const pivot = new THREE.Object3D();
       pivot.rotation.y = (idx * Math.PI * 0.72) % (Math.PI * 2);
       scene.add(pivot);
-
-      // Subtle orbit guide ring
-      const orbitRingGeo = new THREE.RingGeometry(p.distance - 0.08, p.distance + 0.08, 160);
-      const orbitRingMat = new THREE.MeshBasicMaterial({
-        color: 0x7a98e6,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.14,
-        depthWrite: false
-      });
-      const orbitRing = new THREE.Mesh(orbitRingGeo, orbitRingMat);
-      orbitRing.rotation.x = Math.PI / 2;
-      scene.add(orbitRing);
 
       const tex = makePlanetTexture(p.color, p.stripes, 10);
       const mat = new THREE.MeshStandardMaterial({
@@ -829,7 +945,7 @@ I will love thee still, my dear,
 And fare thee weel, my only luve!
    And fare thee weel awhile!
 And I will come again, my luve,
-   Though it were ten thousand mile`
+   Though it were ten thousand mile.`
         };
         moonPivot.add(moonMesh);
         clickableMeshes.push(moonMesh);
@@ -841,7 +957,9 @@ And I will come again, my luve,
         });
       }
 
-      planets.push({ pivot, mesh, moonPivot, ...p });
+      const entry = { pivot, mesh, moonPivot, ...p };
+      if (p.poem.body === 'Earth') earthPlanet = entry;
+      planets.push(entry);
     });
 
     const asteroidCount = 900;
@@ -862,6 +980,308 @@ And I will come again, my luve,
     }
     scene.add(asteroidBelt);
 
+    // =========================================================================
+    // SECRET ENDING: EARTH EVAC SHIP (BEFORE) -> SUPERNOVA + FIREWORKS
+    // =========================================================================
+    const secretOverlay = document.getElementById('secret-overlay');
+    const secretSub = document.getElementById('secret-sub');
+    const secretCloseBtn = document.getElementById('secret-close');
+
+    let secretUnlocked = false;
+    let supernovaActive = false;
+    let supernovaTime = 0;
+    let shockwaveMesh = null;
+    let nextFireworkTimer = 0;
+    let modalTimeoutId = null;
+    const fireworks = [];
+    const explosionShards = [];
+    const tempWorldPos = new THREE.Vector3();
+
+    // Evacuation spaceship state
+    let evacShip = null;
+    let evacTrailPoints = null;
+    let evacTrailPositions = null;
+    const evacTrailMax = 44;
+    let evacStartPos = null;
+    let evacControlPos = null;
+    let evacLandPos = null;
+    let evacProgress = 0;
+    const evacDuration = 2.6;
+    let evacActive = false;
+    let evacLanded = false;
+    let evacBodyName = 'Earth';
+    let explosionTriggeredForRun = false;
+
+    function createEvacShip() {
+      const group = new THREE.Group();
+
+      const hull = new THREE.Mesh(
+        new THREE.ConeGeometry(0.65, 2.2, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0xf7f9ff,
+          emissive: 0x8cc8ff,
+          emissiveIntensity: 0.65,
+          roughness: 0.3,
+          metalness: 0.4
+        })
+      );
+      hull.rotation.x = Math.PI / 2;
+      group.add(hull);
+
+      const wingGeo = new THREE.BoxGeometry(2.1, 0.12, 0.9);
+      const wingMat = new THREE.MeshStandardMaterial({
+        color: 0xff9ee4,
+        emissive: 0xc83ea0,
+        emissiveIntensity: 0.55,
+        roughness: 0.4
+      });
+      const wings = new THREE.Mesh(wingGeo, wingMat);
+      wings.position.z = -0.35;
+      group.add(wings);
+
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.38, 1.4, 10),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe082,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      flame.rotation.x = -Math.PI / 2;
+      flame.position.z = -1.65;
+      flame.name = 'flame';
+      group.add(flame);
+
+      return group;
+    }
+
+    function launchEvacShipFromEarth() {
+      clearEvacShip();
+      if (!earthPlanet) return;
+
+      // Launch from Earth's recorded orbital position outside the Sun
+      evacStartPos = lastSafeEarthWorldPos.clone();
+      if (evacStartPos.length() <= SUN_RADIUS + 4) {
+        const angle = earthPlanet.pivot.rotation.y;
+        evacStartPos.set(
+          Math.cos(angle) * earthPlanet.distance,
+          0,
+          -Math.sin(angle) * earthPlanet.distance
+        );
+      }
+
+      // Restore Earth visually to its orbit launch point while the ship blasts off
+      earthPlanet.pivot.updateWorldMatrix(true, false);
+      const invPivot = earthPlanet.pivot.matrixWorld.clone().invert();
+      const earthEntry = draggableEntries.get(earthPlanet.mesh);
+      if (earthEntry) {
+        earthEntry.dragOffset.set(0, 0, 0);
+        earthPlanet.mesh.position.copy(evacStartPos).applyMatrix4(invPivot);
+      }
+
+      evacLandPos = birthdayStarPos.clone().add(new THREE.Vector3(0, 4.1, 0));
+      evacControlPos = evacStartPos
+        .clone()
+        .lerp(evacLandPos, 0.5)
+        .add(new THREE.Vector3(0, 32, 0));
+
+      evacShip = createEvacShip();
+      evacShip.position.copy(evacStartPos);
+      scene.add(evacShip);
+
+      evacTrailPositions = new Float32Array(evacTrailMax * 3);
+      for (let i = 0; i < evacTrailMax; i++) {
+        evacTrailPositions[i * 3] = evacStartPos.x;
+        evacTrailPositions[i * 3 + 1] = evacStartPos.y;
+        evacTrailPositions[i * 3 + 2] = evacStartPos.z;
+      }
+      const trailGeo = new THREE.BufferGeometry();
+      trailGeo.setAttribute('position', new THREE.BufferAttribute(evacTrailPositions, 3));
+      const trailMat = new THREE.PointsMaterial({
+        size: 1.9,
+        map: makeStarTexture(),
+        color: 0xffd28a,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      evacTrailPoints = new THREE.Points(trailGeo, trailMat);
+      scene.add(evacTrailPoints);
+
+      evacProgress = 0;
+      evacActive = true;
+      evacLanded = false;
+    }
+
+    function clearEvacShip() {
+      if (evacShip) {
+        scene.remove(evacShip);
+        evacShip = null;
+      }
+      if (evacTrailPoints) {
+        scene.remove(evacTrailPoints);
+        evacTrailPoints.geometry.dispose();
+        evacTrailPoints.material.dispose();
+        evacTrailPoints = null;
+      }
+      evacTrailPositions = null;
+      evacActive = false;
+      evacLanded = false;
+      evacProgress = 0;
+    }
+
+    const fireworkPalette = [
+      new THREE.Color(0xff6ec7),
+      new THREE.Color(0xffe07d),
+      new THREE.Color(0x7ce8ff),
+      new THREE.Color(0xff9b6a),
+      new THREE.Color(0xd59bff),
+      new THREE.Color(0xffffff)
+    ];
+
+    function spawnFireworkBurst(origin) {
+      const count = 90;
+      const positions = new Float32Array(count * 3);
+      const velocities = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const baseColor = fireworkPalette[Math.floor(Math.random() * fireworkPalette.length)];
+
+      for (let i = 0; i < count; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const speedVal = 14 + Math.random() * 26;
+
+        positions[i * 3] = origin.x;
+        positions[i * 3 + 1] = origin.y;
+        positions[i * 3 + 2] = origin.z;
+
+        velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speedVal;
+        velocities[i * 3 + 1] = Math.cos(phi) * speedVal + 6;
+        velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speedVal;
+
+        const c = baseColor.clone().lerp(new THREE.Color(0xffffff), Math.random() * 0.35);
+        colors[i * 3] = c.r * 1.6;
+        colors[i * 3 + 1] = c.g * 1.6;
+        colors[i * 3 + 2] = c.b * 1.6;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const mat = new THREE.PointsMaterial({
+        size: 2.6,
+        map: makeStarTexture(),
+        vertexColors: true,
+        transparent: true,
+        opacity: 1,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      const points = new THREE.Points(geo, mat);
+      scene.add(points);
+      fireworks.push({ points, velocities, age: 0, maxAge: 2.1 + Math.random() * 0.8 });
+    }
+
+    function startSupernovaExplosion(planetBodyName, fromEvacLanding = false) {
+      if (explosionTriggeredForRun) return;
+      explosionTriggeredForRun = true;
+      supernovaActive = true;
+      supernovaTime = 0;
+      nextFireworkTimer = 0.05;
+
+      const ringGeo = new THREE.RingGeometry(SUN_RADIUS * 0.9, SUN_RADIUS * 1.35, 96);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xffd27d,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      shockwaveMesh = new THREE.Mesh(ringGeo, ringMat);
+      shockwaveMesh.rotation.x = Math.PI / 2;
+      scene.add(shockwaveMesh);
+
+      asteroidBelt.visible = false;
+      planets.forEach((p) => {
+        p.mesh.getWorldPosition(tempWorldPos);
+        const dir = tempWorldPos.clone().normalize();
+        if (dir.lengthSq() < 0.001) dir.set(1, 0.2, 0).normalize();
+        scene.attach(p.mesh);
+        explosionShards.push({
+          mesh: p.mesh,
+          vel: dir.multiplyScalar(28 + Math.random() * 24),
+          spin: new THREE.Vector3(Math.random() * 4, Math.random() * 4, Math.random() * 4)
+        });
+      });
+
+      for (let i = 0; i < 4; i++) {
+        spawnFireworkBurst(
+          new THREE.Vector3(
+            (Math.random() - 0.5) * 90,
+            15 + Math.random() * 45,
+            (Math.random() - 0.5) * 90
+          )
+        );
+      }
+
+      secretSub.textContent = fromEvacLanding
+        ? 'A ship escaped Earth just in time and landed on the Birthday Star — then the sky lit up.'
+        : `${planetBodyName} fell into the Sun — everything lit up in celebration.`;
+
+      if (modalTimeoutId) clearTimeout(modalTimeoutId);
+      modalTimeoutId = setTimeout(() => {
+        if (secretUnlocked) secretOverlay.classList.add('open');
+      }, 1150);
+    }
+
+    function triggerSecretEnding(planetBodyName) {
+      if (secretUnlocked) return;
+      secretUnlocked = true;
+      evacBodyName = planetBodyName;
+      explosionTriggeredForRun = false;
+
+      if (planetBodyName === 'Earth') {
+        planetLabel.textContent = 'Evacuation ship launched from Earth — heading to the Birthday Star...';
+        launchEvacShipFromEarth();
+      } else {
+        startSupernovaExplosion(planetBodyName, false);
+      }
+    }
+
+    secretCloseBtn.addEventListener('click', () => {
+      secretOverlay.classList.remove('open');
+      if (modalTimeoutId) {
+        clearTimeout(modalTimeoutId);
+        modalTimeoutId = null;
+      }
+      clearEvacShip();
+      planets.forEach((p) => {
+        p.pivot.add(p.mesh);
+        p.mesh.position.copy(new THREE.Vector3(p.distance, 0, 0));
+      });
+      draggableEntries.forEach((entry) => {
+        entry.dragOffset.set(0, 0, 0);
+        entry.isDragging = false;
+      });
+      explosionShards.length = 0;
+      asteroidBelt.visible = true;
+      sunMesh.scale.setScalar(1);
+      sunMesh.material.emissiveIntensity = 2.6;
+      coronaSprite.scale.set(48, 48, 1);
+      if (shockwaveMesh) {
+        scene.remove(shockwaveMesh);
+        shockwaveMesh = null;
+      }
+      supernovaActive = false;
+      secretUnlocked = false;
+      explosionTriggeredForRun = false;
+    });
+
     const modalBackdrop = document.getElementById('modal-backdrop');
     const poemModal = document.getElementById('poem-modal');
     const modalClose = document.getElementById('modal-close');
@@ -875,9 +1295,9 @@ And I will come again, my luve,
     const poemText = document.getElementById('poem-text');
 
     let closeTimer = null;
-    let focusState = null; // { targetCam, targetLook }
-    let returnView = null; // { camPos, lookAt }
-    let tapPulse = null; // { mesh, time }
+    let focusState = null;
+    let returnView = null;
+    let tapPulse = null;
 
     function setPhotoState(active) {
       poemWatermark.classList.toggle('has-photo', active);
@@ -919,7 +1339,6 @@ And I will come again, my luve,
         targetLook: worldPos.clone()
       };
 
-      // Subtle celebratory pulse on the tapped celestial body (skip sprite banner)
       if (mesh.isMesh) {
         tapPulse = { mesh, time: 0 };
       }
@@ -958,7 +1377,6 @@ And I will come again, my luve,
         setPhotoState(false);
       }
 
-      // Restart entrance animation cleanly
       modalBackdrop.classList.remove('closing', 'open');
       void modalBackdrop.offsetWidth;
       modalBackdrop.classList.add('open');
@@ -993,7 +1411,7 @@ And I will come again, my luve,
       if (e.key === 'Escape') closePoemModal();
     });
 
-    // Raycasting + Spring-back Planet Dragging
+    // Raycasting + Spring-back Planet Dragging + Sun-Drop Secret
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const planetLabel = document.getElementById('planet-label');
@@ -1006,6 +1424,11 @@ And I will come again, my luve,
     let pointerDownPos = { x: 0, y: 0 };
     let activeDragEntry = null;
     let didDragMove = false;
+
+    function isInsideSun(mesh) {
+      mesh.getWorldPosition(tempWorldPos);
+      return tempWorldPos.length() <= SUN_RADIUS + 1.4;
+    }
 
     function updatePointer(e) {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -1030,7 +1453,16 @@ And I will come again, my luve,
             activeDragEntry.dragOffset.copy(localTarget).sub(activeDragEntry.basePos);
           }
         }
-        planetLabel.textContent = `Dragging ${activeDragEntry.mesh.userData.poem.body} — Release to snap back`;
+        if (isInsideSun(activeDragEntry.mesh)) {
+          planetLabel.textContent = `Release to ignite the Sun with ${activeDragEntry.mesh.userData.poem.body}!`;
+          sunMesh.material.emissiveIntensity = 4.4;
+        } else {
+          if (earthPlanet && activeDragEntry.mesh === earthPlanet.mesh) {
+            earthPlanet.mesh.getWorldPosition(lastSafeEarthWorldPos);
+          }
+          planetLabel.textContent = `Dragging ${activeDragEntry.mesh.userData.poem.body} — Drop into the Sun for a secret`;
+          if (!supernovaActive) sunMesh.material.emissiveIntensity = 2.6;
+        }
         container.style.cursor = 'grabbing';
         return;
       }
@@ -1042,7 +1474,7 @@ And I will come again, my luve,
         const label = poem.isBirthdayCard
           ? `${poem.body} — Click to open birthday card`
           : draggableEntries.has(obj)
-            ? `${poem.body} — Click for poem · Drag to pull`
+            ? `${poem.body} — Click for poem · Drag to pull or drop in Sun`
             : `${poem.body} — Click to read poem`;
         planetLabel.textContent = label;
         container.style.cursor = 'pointer';
@@ -1063,6 +1495,9 @@ And I will come again, my luve,
         const obj = hits[0].object;
         const entry = draggableEntries.get(obj);
         if (entry) {
+          if (earthPlanet && obj === earthPlanet.mesh && !isInsideSun(obj)) {
+            obj.getWorldPosition(lastSafeEarthWorldPos);
+          }
           activeDragEntry = entry;
           entry.isDragging = true;
           controls.enabled = false;
@@ -1093,10 +1528,17 @@ And I will come again, my luve,
       }
 
       const entry = activeDragEntry;
+      const droppedInSun = isInsideSun(entry.mesh);
       entry.isDragging = false;
       activeDragEntry = null;
       controls.enabled = true;
       container.style.cursor = 'grab';
+      if (!supernovaActive) sunMesh.material.emissiveIntensity = 2.6;
+
+      if (droppedInSun && !secretUnlocked) {
+        triggerSecretEnding(entry.mesh.userData.poem.body);
+        return;
+      }
 
       const movedPx = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (movedPx <= 5 && !didDragMove) {
@@ -1124,7 +1566,7 @@ And I will come again, my luve,
 
     bloomBtn.addEventListener('click', () => {
       bloomEnabled = !bloomEnabled;
-      bloomPass.strength = bloomEnabled ? 0.52 : 0;
+      bloomPass.strength = bloomEnabled ? BLOOM_STRENGTH : 0;
       bloomBtn.textContent = bloomEnabled ? 'Bloom: On' : 'Bloom: Off';
     });
 
@@ -1235,7 +1677,6 @@ And I will come again, my luve,
       loadAndPlayUrl(track.url, track.title, autoPlay);
     }
 
-    // Immediately start playing on open (falls back to first tap anywhere if browser blocks autoplay)
     playTrackByIndex(0, true);
 
     trackSelect.addEventListener('change', () => {
@@ -1315,6 +1756,7 @@ And I will come again, my luve,
       composer.setPixelRatio(pr);
       composer.setSize(window.innerWidth, window.innerHeight);
       bloomPass.resolution.set(window.innerWidth, window.innerHeight);
+      starShaderMat.uniforms.uPixelRatio.value = pr;
     });
 
     const clock = new THREE.Clock();
@@ -1324,22 +1766,53 @@ And I will come again, my luve,
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
+      starShaderMat.uniforms.uTime.value = elapsed;
 
       const pulse = 1 + 0.1 * Math.sin(elapsed * 2.2);
-      birthdayGlowSprite.scale.set(14.5 * pulse, 14.5 * pulse, 1);
+      birthdayGlowSprite.scale.set(BIRTHDAY_GLOW_BASE * pulse, BIRTHDAY_GLOW_BASE * pulse, 1);
       birthdayStarMesh.rotation.y += dt * 0.45;
       birthdayStarMesh.scale.setScalar(1 + 0.03 * Math.sin(elapsed * 3.1));
       birthdaySparkles.rotation.y += dt * 0.55;
       birthdaySparkles.rotation.x = Math.sin(elapsed * 0.8) * 0.18;
       birthdayLabelSprite.position.y = birthdayStarPos.y + 8.6 + Math.sin(elapsed * 2.4) * 0.65;
 
-      // Update pixelated HAPPY BIRTHDAY banner at crisp retro animation cadence
       if (elapsed - lastBdayFrame >= 0.06) {
         lastBdayFrame = elapsed;
         updateBirthdayPixelCanvas(elapsed);
       }
 
-      if (!paused && speed > 0) {
+      if (supernovaActive) {
+        supernovaTime += dt;
+        const flare = 1 + Math.sin(Math.min(supernovaTime * 3.5, Math.PI)) * 0.65;
+        sunMesh.scale.setScalar(flare);
+        sunMesh.material.emissiveIntensity = 2.6 + Math.max(0, 3.2 - supernovaTime * 1.4);
+        coronaSprite.scale.set(48 * flare * 1.35, 48 * flare * 1.35, 1);
+
+        if (shockwaveMesh) {
+          const waveScale = 1 + supernovaTime * 12;
+          shockwaveMesh.scale.setScalar(waveScale);
+          shockwaveMesh.material.opacity = Math.max(0, 0.95 - supernovaTime * 0.55);
+        }
+
+        explosionShards.forEach((s) => {
+          s.mesh.position.addScaledVector(s.vel, dt);
+          s.vel.multiplyScalar(Math.exp(-1.1 * dt));
+          s.mesh.rotation.x += s.spin.x * dt;
+          s.mesh.rotation.y += s.spin.y * dt;
+        });
+
+        nextFireworkTimer -= dt;
+        if (nextFireworkTimer <= 0) {
+          nextFireworkTimer = 0.28 + Math.random() * 0.35;
+          spawnFireworkBurst(
+            new THREE.Vector3(
+              (Math.random() - 0.5) * 120,
+              5 + Math.random() * 55,
+              (Math.random() - 0.5) * 120
+            )
+          );
+        }
+      } else if (!paused && speed > 0) {
         const step = dt * speed;
         sunMesh.rotation.y += 0.14 * step;
         asteroidBelt.rotation.y += 0.03 * step;
@@ -1353,15 +1826,103 @@ And I will come again, my luve,
         }
       }
 
-      const snapFactor = 1 - Math.exp(-8.5 * dt);
-      draggableEntries.forEach((entry) => {
-        if (!entry.isDragging) {
-          entry.dragOffset.lerp(new THREE.Vector3(0, 0, 0), snapFactor);
+      // Keep Earth's safe orbital world position updated when not being dragged inside the Sun
+      if (earthPlanet && !supernovaActive && !evacActive) {
+        const earthEntry = draggableEntries.get(earthPlanet.mesh);
+        if (!earthEntry || !earthEntry.isDragging) {
+          earthPlanet.mesh.getWorldPosition(tempWorldPos);
+          if (tempWorldPos.length() > SUN_RADIUS + 4) {
+            lastSafeEarthWorldPos.copy(tempWorldPos);
+          }
         }
-        entry.mesh.position.copy(entry.basePos).add(entry.dragOffset);
-      });
+      }
 
-      // Celebratory scale pop when a celestial body is tapped
+      // Animate Earth evacuation ship arc to Birthday Star (before explosion)
+      if (evacActive && evacShip) {
+        evacProgress = Math.min(1, evacProgress + dt / evacDuration);
+        const t = evacProgress;
+        const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+        const inv = 1 - eased;
+        const nextPos = new THREE.Vector3()
+          .addScaledVector(evacStartPos, inv * inv)
+          .addScaledVector(evacControlPos, 2 * inv * eased)
+          .addScaledVector(evacLandPos, eased * eased);
+
+        const lookAheadT = Math.min(1, eased + 0.02);
+        const lInv = 1 - lookAheadT;
+        const lookPos = new THREE.Vector3()
+          .addScaledVector(evacStartPos, lInv * lInv)
+          .addScaledVector(evacControlPos, 2 * lInv * lookAheadT)
+          .addScaledVector(evacLandPos, lookAheadT * lookAheadT);
+
+        evacShip.position.copy(nextPos);
+        if (evacProgress < 0.99) {
+          evacShip.lookAt(lookPos);
+        } else {
+          evacShip.rotation.set(0, elapsed * 0.8, 0);
+        }
+
+        const flame = evacShip.getObjectByName('flame');
+        if (flame) {
+          const fScale = evacProgress < 0.98 ? 0.85 + Math.sin(elapsed * 32) * 0.35 : 0.05;
+          flame.scale.set(1, fScale, 1);
+        }
+
+        if (evacTrailPositions && evacTrailPoints) {
+          for (let i = evacTrailMax - 1; i > 0; i--) {
+            evacTrailPositions[i * 3] = evacTrailPositions[(i - 1) * 3];
+            evacTrailPositions[i * 3 + 1] = evacTrailPositions[(i - 1) * 3 + 1];
+            evacTrailPositions[i * 3 + 2] = evacTrailPositions[(i - 1) * 3 + 2];
+          }
+          evacTrailPositions[0] = nextPos.x;
+          evacTrailPositions[1] = nextPos.y;
+          evacTrailPositions[2] = nextPos.z;
+          evacTrailPoints.geometry.getAttribute('position').needsUpdate = true;
+        }
+
+        if (!explosionTriggeredForRun && evacProgress >= 0.88) {
+          startSupernovaExplosion(evacBodyName, true);
+        }
+
+        if (evacProgress >= 1 && !evacLanded) {
+          evacLanded = true;
+          spawnFireworkBurst(evacLandPos.clone().add(new THREE.Vector3(0, 4, 0)));
+        }
+      }
+
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i];
+        fw.age += dt;
+        const posAttr = fw.points.geometry.getAttribute('position');
+        for (let j = 0; j < posAttr.count; j++) {
+          const idx = j * 3;
+          fw.velocities[idx + 1] -= 9.8 * dt;
+          posAttr.array[idx] += fw.velocities[idx] * dt;
+          posAttr.array[idx + 1] += fw.velocities[idx + 1] * dt;
+          posAttr.array[idx + 2] += fw.velocities[idx + 2] * dt;
+        }
+        posAttr.needsUpdate = true;
+        fw.points.material.opacity = Math.max(0, 1 - fw.age / fw.maxAge);
+
+        if (fw.age >= fw.maxAge) {
+          scene.remove(fw.points);
+          fw.points.geometry.dispose();
+          fw.points.material.dispose();
+          fireworks.splice(i, 1);
+        }
+      }
+
+      if (!supernovaActive && !evacActive) {
+        const snapFactor = 1 - Math.exp(-8.5 * dt);
+        draggableEntries.forEach((entry) => {
+          if (!entry.isDragging) {
+            entry.dragOffset.lerp(new THREE.Vector3(0, 0, 0), snapFactor);
+          }
+          entry.mesh.position.copy(entry.basePos).add(entry.dragOffset);
+        });
+      }
+
       if (tapPulse) {
         tapPulse.time += dt;
         const duration = 0.52;
@@ -1377,7 +1938,6 @@ And I will come again, my luve,
         }
       }
 
-      // Smooth camera focus glide on open/close
       if (focusState) {
         const glide = 1 - Math.exp(-5.5 * dt);
         camera.position.lerp(focusState.targetCam, glide);
