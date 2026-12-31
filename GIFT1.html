@@ -126,7 +126,7 @@
     </div>
   </div>
 
-  <div id="planet-label">Click the Sun, any Planet, Earth's Moon, or the Pink Birthday Star</div>
+  <div id="planet-label">Click the Sun, any Planet, Moon, Pink Birthday Star, or the Distant Black Hole</div>
 
   <div class="modal-backdrop" id="modal-backdrop">
     <div class="poem-modal" id="poem-modal" role="dialog" aria-modal="true" aria-labelledby="poem-title">
@@ -204,7 +204,7 @@ Thank you for making ordinary days feel worth looking up for.`
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x02030a);
 
-    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 4600);
     const defaultCamPos = new THREE.Vector3(0, 82, 175);
     camera.position.copy(defaultCamPos);
 
@@ -219,8 +219,8 @@ Thank you for making ordinary days feel worth looking up for.`
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.055;
-    controls.minDistance = 12;
-    controls.maxDistance = 520;
+    controls.minDistance = 10;
+    controls.maxDistance = 2400;
 
     const composer = new EffectComposer(renderer);
     composer.setPixelRatio(pixelRatio);
@@ -308,6 +308,41 @@ Thank you for making ordinary days feel worth looking up for.`
       return tex;
     }
 
+    function makeAccretionDiskTexture() {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+
+      const grad = ctx.createRadialGradient(cx, cy, size * 0.14, cx, cy, size * 0.5);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.18, 'rgba(255,244,210,1)');
+      grad.addColorStop(0.34, 'rgba(255,155,48,0.92)');
+      grad.addColorStop(0.58, 'rgba(210,75,20,0.6)');
+      grad.addColorStop(0.84, 'rgba(90,22,12,0.18)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 42; i++) {
+        const r = size * (0.2 + Math.random() * 0.25);
+        const start = Math.random() * Math.PI * 2;
+        const arc = 0.5 + Math.random() * 1.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, start, start + arc);
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,235,190,0.35)' : 'rgba(255,130,30,0.28)';
+        ctx.lineWidth = 1.5 + Math.random() * 3.5;
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     function makeStarTexture() {
       const canvas = document.createElement('canvas');
       canvas.width = 64;
@@ -326,6 +361,252 @@ Thank you for making ordinary days feel worth looking up for.`
     const clickableMeshes = [];
     const draggableEntries = new Map();
 
+    // =========================================================================
+    // MESSY, FLOATY VOLUMETRIC NEBULA (Warped FBM Shell + Drifting Wisps)
+    // =========================================================================
+    const nebulaDomeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 }
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vDir;
+
+        float hash(vec3 p) {
+          p = fract(p * vec3(443.897, 441.423, 437.195));
+          p += dot(p, p.yzx + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float noise(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float n000 = hash(i + vec3(0,0,0));
+          float n100 = hash(i + vec3(1,0,0));
+          float n010 = hash(i + vec3(0,1,0));
+          float n110 = hash(i + vec3(1,1,0));
+          float n001 = hash(i + vec3(0,0,1));
+          float n101 = hash(i + vec3(1,0,1));
+          float n011 = hash(i + vec3(0,1,1));
+          float n111 = hash(i + vec3(1,1,1));
+          return mix(
+            mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+            mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+            f.z
+          );
+        }
+
+        float fbm(vec3 p) {
+          float sum = 0.0;
+          float amp = 0.5;
+          for (int i = 0; i < 5; i++) {
+            sum += amp * noise(p);
+            p = p * 2.07 + vec3(13.1, 7.7, 5.3);
+            amp *= 0.5;
+          }
+          return sum;
+        }
+
+        float ridged(vec3 p) {
+          float n = 1.0 - abs(noise(p) * 2.0 - 1.0);
+          return n * n;
+        }
+
+        void main() {
+          vec3 d = normalize(vDir);
+          float t = uTime * 0.018;
+
+          vec3 q = vec3(
+            fbm(d * 2.4 + vec3(t, -t * 0.6, 0.0)),
+            fbm(d * 2.6 + vec3(-t * 0.5, t * 0.8, 4.2)),
+            fbm(d * 2.2 + vec3(1.7, -t * 0.4, t * 0.7))
+          );
+
+          vec3 r = vec3(
+            fbm(d * 4.8 + 2.6 * q + vec3(t * 1.2, 0.0, -t)),
+            fbm(d * 5.2 + 2.8 * q + vec3(-t, t * 1.1, 2.3)),
+            fbm(d * 4.5 + 2.4 * q + vec3(0.0, -t * 0.9, t * 1.3))
+          );
+
+          float gas = fbm(d * 3.2 + 2.9 * r);
+          float filaments = ridged(d * 7.5 + q * 3.4);
+          float dustLane = smoothstep(0.32, 0.78, fbm(d * 6.0 - r * 2.2 + vec3(t * 0.4)));
+
+          float band = exp(-pow((d.y + 0.16 * sin(d.x * 3.1 + d.z * 2.2)) * 2.6, 2.0));
+          float density = smoothstep(0.44, 0.84, gas * (0.55 + 0.75 * band)) * (0.45 + 0.85 * filaments);
+          density *= mix(0.28, 1.0, dustLane);
+
+          vec3 colA = vec3(0.95, 0.36, 0.72);
+          vec3 colB = vec3(0.34, 0.68, 1.00);
+          vec3 colC = vec3(0.48, 0.24, 0.86);
+          vec3 colD = vec3(1.00, 0.68, 0.42);
+
+          vec3 col = mix(colC, colA, smoothstep(0.25, 0.75, q.x));
+          col = mix(col, colB, smoothstep(0.35, 0.85, r.y) * 0.75);
+          col = mix(col, colD, pow(filaments, 3.0) * 0.45);
+
+          float alpha = clamp(density * 0.42, 0.0, 0.36);
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `
+    });
+
+    const nebulaDome = new THREE.Mesh(new THREE.SphereGeometry(1880, 64, 48), nebulaDomeMat);
+    scene.add(nebulaDome);
+
+    function makeWispTexture(seed = 0, tint = '#ff78c4') {
+      const w = 512;
+      const h = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      for (let s = 0; s < 26; s++) {
+        const yBase = h * (0.15 + ((s * 37 + seed * 19) % 70) / 100);
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 16) {
+          const nx = x / w;
+          const wave =
+            Math.sin(nx * Math.PI * (2.2 + (s % 3)) + seed + s * 0.9) * 26 +
+            Math.cos(nx * Math.PI * 5.3 - s * 1.4) * 11;
+          const y = yBase + wave;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = tint;
+        ctx.globalAlpha = 0.04 + ((s * 13) % 9) * 0.012;
+        ctx.lineWidth = 10 + ((s * 7) % 28);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
+      ctx.globalCompositeOperation = 'destination-in';
+      const gradX = ctx.createLinearGradient(0, 0, w, 0);
+      gradX.addColorStop(0, 'rgba(0,0,0,0)');
+      gradX.addColorStop(0.22, 'rgba(0,0,0,1)');
+      gradX.addColorStop(0.78, 'rgba(0,0,0,1)');
+      gradX.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gradX;
+      ctx.fillRect(0, 0, w, h);
+
+      const gradY = ctx.createLinearGradient(0, 0, 0, h);
+      gradY.addColorStop(0, 'rgba(0,0,0,0)');
+      gradY.addColorStop(0.28, 'rgba(0,0,0,1)');
+      gradY.addColorStop(0.72, 'rgba(0,0,0,1)');
+      gradY.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gradY;
+      ctx.fillRect(0, 0, w, h);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+    const wispConfigs = [
+      { color: '#ff78c4', pos: [-520, 120, -680], rot: [0.22, 0.55, -0.18], scale: [1450, 420, 1], opacity: 0.24, drift: [0.012, 0.008] },
+      { color: '#58b8ff', pos: [560, -90, -620], rot: [-0.28, -0.48, 0.24], scale: [1380, 390, 1], opacity: 0.20, drift: [-0.01, 0.011] },
+      { color: '#b07cff', pos: [-140, 210, -860], rot: [0.14, 0.12, 0.32], scale: [1620, 460, 1], opacity: 0.18, drift: [0.009, -0.007] },
+      { color: '#ffaa7b', pos: [340, 160, 740], rot: [0.2, 2.5, -0.15], scale: [1320, 360, 1], opacity: 0.16, drift: [-0.008, 0.009] },
+      { color: '#6ef2dc', pos: [-640, -140, 520], rot: [-0.18, 1.9, 0.2], scale: [1280, 350, 1], opacity: 0.15, drift: [0.011, 0.006] }
+    ];
+
+    const nebulaWisps = wispConfigs.map((cfg, i) => {
+      const geo = new THREE.PlaneGeometry(1, 1, 28, 12);
+      const posAttr = geo.attributes.position;
+      for (let v = 0; v < posAttr.count; v++) {
+        const x = posAttr.getX(v);
+        const y = posAttr.getY(v);
+        const z = Math.sin(x * Math.PI * 2.2 + i) * 95 + Math.cos(y * Math.PI * 2.0) * 45;
+        posAttr.setZ(v, z);
+      }
+      geo.computeVertexNormals();
+
+      const mat = new THREE.MeshBasicMaterial({
+        map: makeWispTexture(i + 1, cfg.color),
+        transparent: true,
+        opacity: cfg.opacity,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(...cfg.pos);
+      mesh.rotation.set(...cfg.rot);
+      mesh.scale.set(...cfg.scale);
+      mesh.userData = {
+        basePos: mesh.position.clone(),
+        baseOpacity: cfg.opacity,
+        phase: i * 1.35,
+        drift: cfg.drift
+      };
+      scene.add(mesh);
+      return mesh;
+    });
+
+    // Larger, closer, zoomable Black Hole (clickable)
+    const blackHoleGroup = new THREE.Group();
+    blackHoleGroup.position.set(-650, 125, -590);
+    scene.add(blackHoleGroup);
+
+    const BLACK_HOLE_CORE_RADIUS = 78;
+    const blackHoleCore = new THREE.Mesh(
+      new THREE.SphereGeometry(BLACK_HOLE_CORE_RADIUS, 64, 64),
+      new THREE.MeshBasicMaterial({ color: 0x000000 })
+    );
+    blackHoleCore.userData.poem = {
+      body: 'Black Hole',
+      title: 'Event Horizon',
+      photo: './template/pics/Achlys1.jpg',
+      text: `Even light bends when it gets too close.
+
+Some people have a quiet gravity—
+you don't notice how far you've drifted
+until everything else stops pulling.`
+    };
+    blackHoleGroup.add(blackHoleCore);
+    clickableMeshes.push(blackHoleCore);
+
+    const accretionDisk = new THREE.Mesh(
+      new THREE.RingGeometry(86, 250, 128),
+      new THREE.MeshBasicMaterial({
+        map: makeAccretionDiskTexture(),
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.94,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    accretionDisk.rotation.x = Math.PI / 2 - 0.34;
+    accretionDisk.rotation.y = 0.22;
+    blackHoleGroup.add(accretionDisk);
+
+    const photonHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: makeGlowTexture('rgba(255,235,195,0.56)', 'rgba(255,120,25,0.32)', 'rgba(0,0,0,0)'),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    photonHalo.scale.set(430, 430, 1);
+    blackHoleGroup.add(photonHalo);
+
     // HDR-boosted twinkling starfield
     const starCount = 4500;
     const starPositions = new Float32Array(starCount * 3);
@@ -335,7 +616,7 @@ Thank you for making ordinary days feel worth looking up for.`
     const starSizes = new Float32Array(starCount);
 
     for (let i = 0; i < starCount; i++) {
-      const r = 240 + Math.random() * 620;
+      const r = 420 + Math.random() * 1420;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -360,11 +641,12 @@ Thank you for making ordinary days feel worth looking up for.`
     starGeo.setAttribute('aSpeed', new THREE.BufferAttribute(starSpeeds, 1));
     starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
 
+    const starMapTex = makeStarTexture();
     const starShaderMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: pixelRatio },
-        uMap: { value: makeStarTexture() }
+        uMap: { value: starMapTex }
       },
       vertexShader: `
         attribute vec3 color;
@@ -400,6 +682,205 @@ Thank you for making ordinary days feel worth looking up for.`
     });
 
     scene.add(new THREE.Points(starGeo, starShaderMat));
+
+    // Extra stars clustered along the nebula band (non-clickable)
+    const nebulaStarCount = 3200;
+    const nebulaStarPositions = new Float32Array(nebulaStarCount * 3);
+    const nebulaStarColors = new Float32Array(nebulaStarCount * 3);
+    const nebulaStarPhases = new Float32Array(nebulaStarCount);
+    const nebulaStarSpeeds = new Float32Array(nebulaStarCount);
+    const nebulaStarSizes = new Float32Array(nebulaStarCount);
+
+    for (let i = 0; i < nebulaStarCount; i++) {
+      const r = 620 + Math.random() * 1200;
+      const theta = Math.random() * Math.PI * 2;
+      const bandOffset = (Math.random() - 0.5) * 0.65;
+      const x = r * Math.cos(theta);
+      const z = r * Math.sin(theta);
+      const dir = new THREE.Vector3(x, 0, z).normalize();
+      const y = r * (-0.16 * Math.sin(dir.x * 3.1 + dir.z * 2.2) + bandOffset);
+
+      nebulaStarPositions[i * 3] = x;
+      nebulaStarPositions[i * 3 + 1] = y;
+      nebulaStarPositions[i * 3 + 2] = z;
+
+      const paletteRoll = Math.random();
+      const lum = 0.85 + Math.random() * 0.85;
+      if (paletteRoll < 0.38) {
+        nebulaStarColors[i * 3] = lum * 1.35;
+        nebulaStarColors[i * 3 + 1] = lum * 0.78;
+        nebulaStarColors[i * 3 + 2] = lum * 1.18;
+      } else if (paletteRoll < 0.74) {
+        nebulaStarColors[i * 3] = lum * 0.78;
+        nebulaStarColors[i * 3 + 1] = lum * 1.15;
+        nebulaStarColors[i * 3 + 2] = lum * 1.42;
+      } else {
+        nebulaStarColors[i * 3] = lum * 1.35;
+        nebulaStarColors[i * 3 + 1] = lum * 1.16;
+        nebulaStarColors[i * 3 + 2] = lum * 0.95;
+      }
+
+      nebulaStarPhases[i] = Math.random() * Math.PI * 2;
+      nebulaStarSpeeds[i] = 0.7 + Math.random() * 2.4;
+      nebulaStarSizes[i] = 1.7 + Math.random() * 2.8;
+    }
+
+    const nebulaStarGeo = new THREE.BufferGeometry();
+    nebulaStarGeo.setAttribute('position', new THREE.BufferAttribute(nebulaStarPositions, 3));
+    nebulaStarGeo.setAttribute('color', new THREE.BufferAttribute(nebulaStarColors, 3));
+    nebulaStarGeo.setAttribute('aPhase', new THREE.BufferAttribute(nebulaStarPhases, 1));
+    nebulaStarGeo.setAttribute('aSpeed', new THREE.BufferAttribute(nebulaStarSpeeds, 1));
+    nebulaStarGeo.setAttribute('aSize', new THREE.BufferAttribute(nebulaStarSizes, 1));
+
+    const nebulaStarShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: starShaderMat.uniforms.uTime,
+        uPixelRatio: starShaderMat.uniforms.uPixelRatio,
+        uMap: starShaderMat.uniforms.uMap
+      },
+      vertexShader: starShaderMat.vertexShader,
+      fragmentShader: starShaderMat.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const nebulaStars = new THREE.Points(nebulaStarGeo, nebulaStarShaderMat);
+    scene.add(nebulaStars);
+
+    // Free-space stars (between outer orbits and the distant shell, non-clickable)
+    const freeStarCount = 1600;
+    const freePositions = new Float32Array(freeStarCount * 3);
+    const freeColors = new Float32Array(freeStarCount * 3);
+    const freePhases = new Float32Array(freeStarCount);
+    const freeSpeeds = new Float32Array(freeStarCount);
+    const freeSizes = new Float32Array(freeStarCount);
+
+    for (let i = 0; i < freeStarCount; i++) {
+      const r = 165 + Math.random() * 265;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      freePositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      freePositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta) * 0.72;
+      freePositions[i * 3 + 2] = r * Math.cos(phi);
+
+      const tint = 0.75 + Math.random() * 0.65;
+      const warm = Math.random() < 0.25;
+      freeColors[i * 3] = tint * (warm ? 1.12 : 0.92);
+      freeColors[i * 3 + 1] = tint * (warm ? 0.98 : 0.98);
+      freeColors[i * 3 + 2] = tint * (warm ? 0.86 : 1.14);
+
+      freePhases[i] = Math.random() * Math.PI * 2;
+      freeSpeeds[i] = 0.6 + Math.random() * 2.1;
+      freeSizes[i] = 1.4 + Math.random() * 2.0;
+    }
+
+    const freeStarGeo = new THREE.BufferGeometry();
+    freeStarGeo.setAttribute('position', new THREE.BufferAttribute(freePositions, 3));
+    freeStarGeo.setAttribute('color', new THREE.BufferAttribute(freeColors, 3));
+    freeStarGeo.setAttribute('aPhase', new THREE.BufferAttribute(freePhases, 1));
+    freeStarGeo.setAttribute('aSpeed', new THREE.BufferAttribute(freeSpeeds, 1));
+    freeStarGeo.setAttribute('aSize', new THREE.BufferAttribute(freeSizes, 1));
+
+    const freeStarShaderMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: starShaderMat.uniforms.uTime,
+        uPixelRatio: starShaderMat.uniforms.uPixelRatio,
+        uMap: starShaderMat.uniforms.uMap
+      },
+      vertexShader: starShaderMat.vertexShader,
+      fragmentShader: starShaderMat.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const freeStars = new THREE.Points(freeStarGeo, freeStarShaderMat);
+    scene.add(freeStars);
+
+    // =========================================================================
+    // SHOOTING STARS (Every 10s, a few streaks arc across free space)
+    // =========================================================================
+    const SHOOTING_STAR_INTERVAL = 10.0;
+    let shootingStarTimer = SHOOTING_STAR_INTERVAL;
+    const shootingStars = [];
+    const upAxis = new THREE.Vector3(0, 1, 0);
+
+    const shootingStarPalette = [0xffffff, 0xffb3e6, 0x9ee7ff, 0xffe49e];
+
+    function spawnSingleShootingStar(delayOffset = 0) {
+      const colorHex = shootingStarPalette[Math.floor(Math.random() * shootingStarPalette.length)];
+      const length = 36 + Math.random() * 44;
+
+      const group = new THREE.Group();
+      group.visible = false;
+
+      const streakGeo = new THREE.CylinderGeometry(0.12, 1.35, length, 8, 1, true);
+      streakGeo.translate(0, -length * 0.5, 0);
+      const streakMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const streak = new THREE.Mesh(streakGeo, streakMat);
+      group.add(streak);
+
+      const head = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: starMapTex,
+          color: colorHex,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      head.scale.set(9.5, 9.5, 1);
+      group.add(head);
+
+      const r = 260 + Math.random() * 460;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = 0.25 + Math.random() * (Math.PI - 0.5);
+      const startPos = new THREE.Vector3(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) * 0.65 + 40,
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+
+      const dir = new THREE.Vector3(
+        (Math.random() - 0.5) * 2,
+        -0.35 - Math.random() * 0.55,
+        (Math.random() - 0.5) * 2
+      ).normalize();
+
+      const speedVal = 240 + Math.random() * 190;
+      const maxAge = 0.95 + Math.random() * 0.65;
+
+      group.position.copy(startPos);
+      group.quaternion.setFromUnitVectors(upAxis, dir);
+      scene.add(group);
+
+      shootingStars.push({
+        group,
+        streakGeo,
+        streakMat,
+        head,
+        vel: dir.multiplyScalar(speedVal),
+        delay: delayOffset,
+        age: 0,
+        maxAge
+      });
+    }
+
+    function triggerShootingStarShower() {
+      const count = 3 + Math.floor(Math.random() * 4); // 3 to 6 shooting stars
+      for (let i = 0; i < count; i++) {
+        spawnSingleShootingStar(i * (0.22 + Math.random() * 0.45));
+      }
+    }
 
     // Pink glowing Birthday Star
     const birthdayStarPos = new THREE.Vector3(58, 16, 22);
@@ -997,7 +1478,6 @@ And I will come again, my luve,
     const explosionShards = [];
     const tempWorldPos = new THREE.Vector3();
 
-    // Evacuation spaceship state
     let evacShip = null;
     let evacTrailPoints = null;
     let evacTrailPositions = null;
@@ -1060,7 +1540,6 @@ And I will come again, my luve,
       clearEvacShip();
       if (!earthPlanet) return;
 
-      // Launch from Earth's recorded orbital position outside the Sun
       evacStartPos = lastSafeEarthWorldPos.clone();
       if (evacStartPos.length() <= SUN_RADIUS + 4) {
         const angle = earthPlanet.pivot.rotation.y;
@@ -1071,7 +1550,6 @@ And I will come again, my luve,
         );
       }
 
-      // Restore Earth visually to its orbit launch point while the ship blasts off
       earthPlanet.pivot.updateWorldMatrix(true, false);
       const invPivot = earthPlanet.pivot.matrixWorld.clone().invert();
       const earthEntry = draggableEntries.get(earthPlanet.mesh);
@@ -1100,7 +1578,7 @@ And I will come again, my luve,
       trailGeo.setAttribute('position', new THREE.BufferAttribute(evacTrailPositions, 3));
       const trailMat = new THREE.PointsMaterial({
         size: 1.9,
-        map: makeStarTexture(),
+        map: starMapTex,
         color: 0xffd28a,
         transparent: true,
         opacity: 0.85,
@@ -1173,7 +1651,7 @@ And I will come again, my luve,
 
       const mat = new THREE.PointsMaterial({
         size: 2.6,
-        map: makeStarTexture(),
+        map: starMapTex,
         vertexColors: true,
         transparent: true,
         opacity: 1,
@@ -1333,13 +1811,13 @@ And I will come again, my luve,
       if (dirFromTarget.lengthSq() < 0.01) dirFromTarget.set(0, 0.4, 1);
       dirFromTarget.normalize();
 
-      const dist = mesh === birthdayLabelSprite || mesh === birthdayStarMesh ? 48 : 38;
+      const dist = mesh === blackHoleCore ? 320 : (mesh === birthdayLabelSprite || mesh === birthdayStarMesh ? 48 : 38);
       focusState = {
-        targetCam: worldPos.clone().addScaledVector(dirFromTarget, dist).add(new THREE.Vector3(0, 6, 0)),
+        targetCam: worldPos.clone().addScaledVector(dirFromTarget, dist).add(new THREE.Vector3(0, 14, 0)),
         targetLook: worldPos.clone()
       };
 
-      if (mesh.isMesh) {
+      if (mesh.isMesh && mesh !== blackHoleCore) {
         tapPulse = { mesh, time: 0 };
       }
     }
@@ -1411,7 +1889,6 @@ And I will come again, my luve,
       if (e.key === 'Escape') closePoemModal();
     });
 
-    // Raycasting + Spring-back Planet Dragging + Sun-Drop Secret
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const planetLabel = document.getElementById('planet-label');
@@ -1479,7 +1956,7 @@ And I will come again, my luve,
         planetLabel.textContent = label;
         container.style.cursor = 'pointer';
       } else {
-        planetLabel.textContent = "Click the Sun, any Planet, Earth's Moon, or the Pink Birthday Star";
+        planetLabel.textContent = "Click the Sun, any Planet, Moon, Pink Birthday Star, or the Distant Black Hole";
         container.style.cursor = 'grab';
       }
     });
@@ -1757,6 +2234,8 @@ And I will come again, my luve,
       composer.setSize(window.innerWidth, window.innerHeight);
       bloomPass.resolution.set(window.innerWidth, window.innerHeight);
       starShaderMat.uniforms.uPixelRatio.value = pr;
+      nebulaStarShaderMat.uniforms.uPixelRatio.value = pr;
+      freeStarShaderMat.uniforms.uPixelRatio.value = pr;
     });
 
     const clock = new THREE.Clock();
@@ -1767,6 +2246,48 @@ And I will come again, my luve,
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
       starShaderMat.uniforms.uTime.value = elapsed;
+
+      // Every 10 seconds, launch a small shower of shooting stars
+      shootingStarTimer += dt;
+      if (shootingStarTimer >= SHOOTING_STAR_INTERVAL) {
+        shootingStarTimer -= SHOOTING_STAR_INTERVAL;
+        triggerShootingStarShower();
+      }
+
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const s = shootingStars[i];
+        if (s.delay > 0) {
+          s.delay -= dt;
+          continue;
+        }
+        s.group.visible = true;
+        s.age += dt;
+        const p = s.age / s.maxAge;
+        s.group.position.addScaledVector(s.vel, dt);
+
+        const fade = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
+        s.streakMat.opacity = fade * 0.85;
+        s.head.material.opacity = fade;
+
+        if (s.age >= s.maxAge) {
+          scene.remove(s.group);
+          s.streakGeo.dispose();
+          s.streakMat.dispose();
+          s.head.material.dispose();
+          shootingStars.splice(i, 1);
+        }
+      }
+
+      nebulaDomeMat.uniforms.uTime.value = elapsed;
+
+      for (let i = 0; i < nebulaWisps.length; i++) {
+        const wisp = nebulaWisps[i];
+        const { basePos, baseOpacity, phase, drift } = wisp.userData;
+        wisp.position.x = basePos.x + Math.sin(elapsed * drift[0] * 18 + phase) * 55;
+        wisp.position.y = basePos.y + Math.cos(elapsed * drift[1] * 18 + phase) * 32;
+        wisp.rotation.z += dt * 0.012 * (i % 2 === 0 ? 1 : -1) * Math.max(0.2, paused ? 0.15 : speed);
+        wisp.material.opacity = baseOpacity * (0.78 + 0.22 * Math.sin(elapsed * 0.35 + phase));
+      }
 
       const pulse = 1 + 0.1 * Math.sin(elapsed * 2.2);
       birthdayGlowSprite.scale.set(BIRTHDAY_GLOW_BASE * pulse, BIRTHDAY_GLOW_BASE * pulse, 1);
@@ -1816,6 +2337,9 @@ And I will come again, my luve,
         const step = dt * speed;
         sunMesh.rotation.y += 0.14 * step;
         asteroidBelt.rotation.y += 0.03 * step;
+        freeStars.rotation.y += 0.008 * step;
+        nebulaStars.rotation.y += 0.004 * step;
+        accretionDisk.rotation.z -= 0.42 * step;
 
         for (const p of planets) {
           p.pivot.rotation.y += p.orbitSpeed * 0.25 * step;
@@ -1826,7 +2350,6 @@ And I will come again, my luve,
         }
       }
 
-      // Keep Earth's safe orbital world position updated when not being dragged inside the Sun
       if (earthPlanet && !supernovaActive && !evacActive) {
         const earthEntry = draggableEntries.get(earthPlanet.mesh);
         if (!earthEntry || !earthEntry.isDragging) {
@@ -1837,7 +2360,6 @@ And I will come again, my luve,
         }
       }
 
-      // Animate Earth evacuation ship arc to Birthday Star (before explosion)
       if (evacActive && evacShip) {
         evacProgress = Math.min(1, evacProgress + dt / evacDuration);
         const t = evacProgress;
@@ -1878,7 +2400,7 @@ And I will come again, my luve,
           evacTrailPositions[0] = nextPos.x;
           evacTrailPositions[1] = nextPos.y;
           evacTrailPositions[2] = nextPos.z;
-          evacTrailPoints.geometry.getAttribute('position').needsUpdate = true;
+          evacTrailPoints.geometry.attributes.position.needsUpdate = true;
         }
 
         if (!explosionTriggeredForRun && evacProgress >= 0.88) {
@@ -1894,7 +2416,7 @@ And I will come again, my luve,
       for (let i = fireworks.length - 1; i >= 0; i--) {
         const fw = fireworks[i];
         fw.age += dt;
-        const posAttr = fw.points.geometry.getAttribute('position');
+        const posAttr = fw.points.geometry.attributes.position;
         for (let j = 0; j < posAttr.count; j++) {
           const idx = j * 3;
           fw.velocities[idx + 1] -= 9.8 * dt;
