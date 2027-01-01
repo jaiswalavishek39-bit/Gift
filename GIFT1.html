@@ -78,6 +78,20 @@
       background: rgba(255, 180, 90, 0.3);
       transform: translateY(-1px);
     }
+
+    .hud .controls input[type="text"] {
+      width: 150px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(12, 16, 32, 0.72);
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+    .hud .controls input[type="text"]::placeholder {
+      color: rgba(255, 255, 255, 0.55);
+    }
   </style>
 
   <script type="importmap">
@@ -99,6 +113,8 @@
       <button id="toggle-pause">Pause</button>
       <button id="toggle-bloom">Bloom: On</button>
       <button id="reset-view">Reset View</button>
+      <input id="nebula-search-input" type="text" placeholder="Search..." autocomplete="off" />
+      <button id="nebula-search-btn" type="button">Search</button>
     </div>
     <div class="slider-row">
       <label for="speed-slider">Speed</label>
@@ -370,7 +386,9 @@ Thank you for making ordinary days feel worth looking up for.`
       transparent: true,
       blending: THREE.AdditiveBlending,
       uniforms: {
-        uTime: { value: 0 }
+        uTime: { value: 0 },
+        uTintMix: { value: 0 },
+        uTintColor: { value: new THREE.Color(1.0, 0.08, 0.18) }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -381,6 +399,8 @@ Thank you for making ordinary days feel worth looking up for.`
       `,
       fragmentShader: `
         uniform float uTime;
+        uniform float uTintMix;
+        uniform vec3 uTintColor;
         varying vec3 vDir;
 
         float hash(vec3 p) {
@@ -456,6 +476,9 @@ Thank you for making ordinary days feel worth looking up for.`
           vec3 col = mix(colC, colA, smoothstep(0.25, 0.75, q.x));
           col = mix(col, colB, smoothstep(0.35, 0.85, r.y) * 0.75);
           col = mix(col, colD, pow(filaments, 3.0) * 0.45);
+
+          vec3 tintedCol = mix(uTintColor * 0.45, uTintColor * 1.15, pow(filaments, 1.5));
+          col = mix(col, tintedCol, uTintMix);
 
           float alpha = clamp(density * 0.42, 0.0, 0.36);
           gl_FragColor = vec4(col * alpha, alpha);
@@ -552,6 +575,7 @@ Thank you for making ordinary days feel worth looking up for.`
       mesh.userData = {
         basePos: mesh.position.clone(),
         baseOpacity: cfg.opacity,
+        baseColor: mat.color.clone(),
         phase: i * 1.35,
         drift: cfg.drift
       };
@@ -559,7 +583,6 @@ Thank you for making ordinary days feel worth looking up for.`
       return mesh;
     });
 
-    // Larger, closer, zoomable Black Hole (clickable)
     const blackHoleGroup = new THREE.Group();
     blackHoleGroup.position.set(-650, 125, -590);
     scene.add(blackHoleGroup);
@@ -607,7 +630,6 @@ until everything else stops pulling.`
     photonHalo.scale.set(430, 430, 1);
     blackHoleGroup.add(photonHalo);
 
-    // HDR-boosted twinkling starfield
     const starCount = 4500;
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
@@ -683,7 +705,6 @@ until everything else stops pulling.`
 
     scene.add(new THREE.Points(starGeo, starShaderMat));
 
-    // Extra stars clustered along the nebula band (non-clickable)
     const nebulaStarCount = 3200;
     const nebulaStarPositions = new Float32Array(nebulaStarCount * 3);
     const nebulaStarColors = new Float32Array(nebulaStarCount * 3);
@@ -748,7 +769,6 @@ until everything else stops pulling.`
     const nebulaStars = new THREE.Points(nebulaStarGeo, nebulaStarShaderMat);
     scene.add(nebulaStars);
 
-    // Free-space stars (between outer orbits and the distant shell, non-clickable)
     const freeStarCount = 1600;
     const freePositions = new Float32Array(freeStarCount * 3);
     const freeColors = new Float32Array(freeStarCount * 3);
@@ -798,14 +818,10 @@ until everything else stops pulling.`
     const freeStars = new THREE.Points(freeStarGeo, freeStarShaderMat);
     scene.add(freeStars);
 
-    // =========================================================================
-    // SHOOTING STARS (Every 10s, a few streaks arc across free space)
-    // =========================================================================
     const SHOOTING_STAR_INTERVAL = 10.0;
     let shootingStarTimer = SHOOTING_STAR_INTERVAL;
     const shootingStars = [];
     const upAxis = new THREE.Vector3(0, 1, 0);
-
     const shootingStarPalette = [0xffffff, 0xffb3e6, 0x9ee7ff, 0xffe49e];
 
     function spawnSingleShootingStar(delayOffset = 0) {
@@ -876,13 +892,12 @@ until everything else stops pulling.`
     }
 
     function triggerShootingStarShower() {
-      const count = 3 + Math.floor(Math.random() * 4); // 3 to 6 shooting stars
+      const count = 3 + Math.floor(Math.random() * 4);
       for (let i = 0; i < count; i++) {
         spawnSingleShootingStar(i * (0.22 + Math.random() * 0.45));
       }
     }
 
-    // Pink glowing Birthday Star
     const birthdayStarPos = new THREE.Vector3(58, 16, 22);
     const birthdayTex = makePlanetTexture('#e467be', ['#ff9ee4', '#c943a2', '#ffc2ef', '#a8368d'], 12);
     const birthdayStarMesh = new THREE.Mesh(
@@ -1053,11 +1068,12 @@ until everything else stops pulling.`
 
     const sunTex = makePlanetTexture('#ffb32e', ['#ff6a00', '#ffd566', '#ff8c1a', '#ffe399'], 40);
     const SUN_RADIUS = 8.5;
+    const sunDefaultEmissive = new THREE.Color(0xffb347);
     const sunMesh = new THREE.Mesh(
       new THREE.SphereGeometry(SUN_RADIUS, 64, 64),
       new THREE.MeshStandardMaterial({
         map: sunTex,
-        emissive: new THREE.Color(0xffb347),
+        emissive: sunDefaultEmissive.clone(),
         emissiveMap: sunTex,
         emissiveIntensity: 2.6,
         roughness: 0.35,
@@ -1092,9 +1108,13 @@ A heart whose love is innocent!`
     scene.add(sunMesh);
     clickableMeshes.push(sunMesh);
 
+    const coronaDefaultColor = new THREE.Color(0xffffff);
+    const sunLightDefaultColor = new THREE.Color(0xfff1d0);
+
     const coronaSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: makeGlowTexture('rgba(255,242,180,0.95)', 'rgba(255,155,30,0.5)', 'rgba(0,0,0,0)'),
+        color: coronaDefaultColor.clone(),
         blending: THREE.AdditiveBlending,
         depthWrite: false
       })
@@ -1106,148 +1126,70 @@ A heart whose love is innocent!`
       {
         radius: 1.15, distance: 22, orbitSpeed: 0.95, rotSpeed: 0.4,
         color: '#9e9b97', stripes: ['#7b7874', '#b8b4ae'], emissive: 0x22201d, emissiveIntensity: 0.15,
-        poem: {
-          body: 'Mercury',
-          title: 'To Helen',
-          photo: './template/pics/Achlys1.jpg',
-          text: `Helen, thy beauty is to me
-   Like those Nicéan barks of yore,
-That gently, o'er a perfumed sea,
-   The weary, way-worn wanderer bore
-   To his own native shore.
+        poem: { body: 'Mercury', title: 'Where Nature Meets Your Grace', photo: './template/pics/Achlys1.jpg', text: `Your laughter is the morning breeze,
+That stirs the leaves on gentle trees.
+Your eyes reflect the open sky,
+Clear and deep where quiet waters lie.
+You bloom like flowers in the sun,
+The gentlest work of grace begun.
+More radiant than the stars above,
+You're nature's masterpiece, and all my love
 
-On desperate seas long wont to roam,
-   Thy hyacinth hair, thy classic face,
-Thy Naiad airs have brought me home
-   To the glory that was Greece,      
-   And the grandeur that was Rome.
-
-Lo! in yon brilliant window-niche
-   How statue-like I see thee stand,
-The agate lamp within thy hand!
-   Ah, Psyche, from the regions which
-   Are Holy-Land!`
-        }
+Like gentle rivers flowing free,
+You bring a peace that speaks to me.
+In every season, shade, and hue,
+The world is brighter just with you
+Time fades away when you are near,
+With every word, the path grows clear.
+Like golden beams through open skies,
+I see the sunrise in your eyes.` }
       },
       {
         radius: 1.75, distance: 31, orbitSpeed: 0.72, rotSpeed: -0.25,
         color: '#d9b57e', stripes: ['#c4975a', '#edd4a6', '#b88a4a'], emissive: 0x4a3418, emissiveIntensity: 0.22,
-        poem: {
-          body: 'Venus',
-          title: 'She Was a Phantom of Delight',
-          photo: './template/pics/Achlys2.jpg',
-          text: `She was a Phantom of delight
-When first she gleamed upon my sight;
-A lovely Apparition, sent
-To be a moment's ornament;
-Her eyes as stars of Twilight fair;
-Like Twilight's, too, her dusky hair;
-But all things else about her drawn
-From May-time and the cheerful Dawn;
-A dancing Shape, an Image gay,
-To haunt, to startle, and way-lay.
-I saw her upon nearer view,
-A Spirit, yet a Woman too!
-Her household motions light and free,
-And steps of virgin-liberty;
-A countenance in which did meet
-Sweet records, promises as sweet;
-A Creature not too bright or good
-For human nature's daily food;
-For transient sorrows, simple wiles,
-Praise, blame, love, kisses, tears, and smiles.
-And now I see with eye serene
-The very pulse of the machine;
-A Being breathing thoughtful breath,
-A Traveller between life and death;
-The reason firm, the temperate will,
-Endurance, foresight, strength, and skill;
-A perfect Woman, nobly planned,
-To warn, to comfort, and command;
-And yet a Spirit still, and bright
-With something of angelic light.`
-        }
+        poem: { body: 'Venus', title: 'Bound in Shadow', photo: './template/pics/Achlys2.jpg', text: `In realms where twilight never fades to grey,
+I walk beside you, come what may.
+A phantom waltz, an endless night,
+Bathed forever in your gothic light
+
+For even as the final shadows fall,
+I answer willingly your silent call.
+Bound by the dark through which our spirits fly,
+You are the only truth beneath the sky.` }
       },
       {
         radius: 1.9, distance: 42, orbitSpeed: 0.58, rotSpeed: 1.15,
         color: '#2d68b8', stripes: ['#398e54', '#1d4d8f', '#d8e4f2', '#2f7a49'], emissive: 0x10305e, emissiveIntensity: 0.32,
         hasMoon: true,
-        poem: {
-          body: 'Earth',
-          title: 'Remember',
-          photo: './template/pics/Achlys3.jpg',
-          text: `do you think you'll forget me someday when we are grown, and we live in different states?" she asked.
+        poem: { body: 'Earth', title: 'Remember', photo: './template/pics/Achlys3.jpg', text: `Do you think you'll forget me someday when we are grown, and we live in different states?" she asked.
 
 "i don't think so," i said.
 
 but this is what i should have said.
 
-i will remember you every time someone makes me laugh or each time someone gives me a space to share a secret that has been burning in my chest. i will remember you when anyone picks up the phone at an inconvenient time or whenever someone holds me when i cry. how does one forget a person who taught me so much about friendship? to forget you would be to forget how to love.`
-        }
+i will remember you every time someone makes me laugh or each time someone gives me a space to share a secret that has been burning in my chest. i will remember you when anyone picks up the phone at an inconvenient time or whenever someone holds me when i cry. how does one forget a person who taught me so much about friendship? to forget you would be to forget how to love.` }
       },
       {
         radius: 1.45, distance: 53, orbitSpeed: 0.46, rotSpeed: 1.05,
         color: '#c25a3c', stripes: ['#9c3f26', '#d87a59'], emissive: 0x3b180e, emissiveIntensity: 0.2,
-        poem: {
-          body: 'Mars',
-          title: 'Annabel Lee',
-          photo: './template/pics/Achlys4.jpg',
-          text: `It was many and many a year ago,
-   In a kingdom by the sea,
-That a maiden there lived whom you may know
-   By the name of Annabel Lee;
-And this maiden she lived with no other thought
-   Than to love and be loved by me.
+        poem: { body: 'Mars', title: 'Vows Before the Vow', photo: './template/pics/Achlys4.jpg', text: `While blades are forged in silent halls,
+And distant thunder softly calls,
+I keep your name inside my chest,
+A quiet harbor, final rest.
+Though miles may stretch and shadows grow,
+You are the light I always know.
+Through storm and quiet, sun and rain,
+Your love remains my only chain.
 
-I was a child and she was a child,
-   In this kingdom by the sea,
-But we loved with a love that was more than love—
-   I and my Annabel Lee—
-With a love that the wingèd seraphs of Heaven
-   Coveted her and me.
-
-And this was the reason that, long ago,
-   In this kingdom by the sea,
-A wind blew out of a cloud, chilling
-   My beautiful Annabel Lee;
-So that her highborn kinsmen came
-   And bore her away from me,
-To shut her up in a sepulchre
-   In this kingdom by the sea.
-
-The angels, not half so happy in Heaven,
-   Went envying her and me—
-   Yes!—that was the reason (as all men know,
-   In this kingdom by the sea)
-That the wind came out of the cloud by night,
-   Chilling and killing my Annabel Lee.
-
-But our love it was stronger by far than the love
-   Of those who were older than we—
-   Of many far wiser than we—
-And neither the angels in Heaven above
-   Nor the demons down under the sea
-Can ever dissever my soul from the soul
-   Of the beautiful Annabel Lee;
-
-For the moon never beams, without bringing me dreams
-   Of the beautiful Annabel Lee;
-And the stars never rise, but I feel the bright eyes
-   Of the beautiful Annabel Lee;
-And so, all the night-tide, I lie down by the side
-   Of my darling—my darling—my life and my bride,
-   In her sepulchre there by the sea—
-   In her tomb by the sounding sea.`
-        }
+Should silver blades decide my fate,
+And leave me at the castle gate,
+My final thought will be of you,
+A love that time cannot undo.` }
       },
       {
         radius: 4.5, distance: 76, orbitSpeed: 0.28, rotSpeed: 1.9,
         color: '#d1a97d', stripes: ['#b57c4f', '#e5ccb0', '#c48f60', '#9f6a45', '#dec2a2'], emissive: 0x3d2817, emissiveIntensity: 0.2,
-        poem: {
-          body: 'Jupiter',
-          title: 'When You Are Old',
-          photo: './template/pics/Achlys5.jpg',
-          text: `When you are old and grey and full of sleep,
+        poem: { body: 'Jupiter', title: 'When You Are Old', photo: './template/pics/Achlys5.jpg', text: `When you are old and grey and full of sleep,
 And nodding by the fire, take down this book,
 And slowly read, and dream of the soft look
 Your eyes had once, and of their shadows deep;
@@ -1260,42 +1202,23 @@ And loved the sorrows of your changing face;
 And bending down beside the glowing bars,
 Murmur, a little sadly, how Love fled
 And paced upon the mountains overhead
-And hid his face amid a crowd of stars.`
-        }
+And hid his face amid a crowd of stars.` }
       },
       {
         radius: 3.7, distance: 96, orbitSpeed: 0.21, rotSpeed: 1.65,
         color: '#dfd0a5', stripes: ['#c2af7f', '#efe3be', '#b8a26e'], emissive: 0x3a321d, emissiveIntensity: 0.18,
         hasRings: true,
-        poem: {
-          body: 'Saturn',
-          title: 'Bright star',
-          photo: './template/pics/Achlys6.jpg',
-          text: `Bright star, would I were stedfast as thou art—
-         Not in lone splendour hung aloft the night
-And watching, with eternal lids apart,
-         Like nature's patient, sleepless Eremite,
-The moving waters at their priestlike task
-         Of pure ablution round earth's human shores,
-Or gazing on the new soft-fallen mask
-         Of snow upon the mountains and the moors—
-No—yet still stedfast, still unchangeable,
-         Pillow'd upon my fair love's ripening breast,
-To feel for ever its soft fall and swell,
-         Awake for ever in a sweet unrest,
-Still, still to hear her tender-taken breath,
-And so live ever—or else swoon to death.`
-        }
+        poem: { body: 'Saturn', title: 'Bright star', photo: './template/pics/Achlys6.jpg', text: `She is my October, I am her June,
+She is my autumn, I am a monsoon.
+She's the calm when my clouds grow gray, A sunset glow at the end of the day.
+I'm the rain that dances, wild and free, Yet with her, I'm all I'm meant to be. We are seasons that blend and collide, In every tempest, we stand side by side.
+Her October, my monsoon, hearts in tune, A harmony sung by sun and moon.` }
       },
       {
         radius: 2.6, distance: 115, orbitSpeed: 0.15, rotSpeed: -1.3,
         color: '#80d8e0', stripes: ['#62c0cc', '#a4e8ee'], emissive: 0x1a5661, emissiveIntensity: 0.35,
         hasFaintRing: true,
-        poem: {
-          body: 'Uranus',
-          title: 'Twilight Trance',
-          photo: './template/pics/Achlys7.jpg',
-          text: `In twilight's glow, where shadows dance,
+        poem: { body: 'Uranus', title: 'Twilight Trance', photo: './template/pics/Achlys7.jpg', text: `In twilight's glow, where shadows dance,
 There lies a realm of mystic trance.
 Where dreams take flight on wings unseen,
 And magic weaves its silken sheen.
@@ -1314,18 +1237,12 @@ So let your spirit soar and roam,
 In realms where magic calls you home.
 For in your heart, the power lies,
 To make the ordinary skies,
-Illuminate with wonder and surprise`
-        }
+Illuminate with wonder and surprise` }
       },
       {
         radius: 2.5, distance: 133, orbitSpeed: 0.11, rotSpeed: 1.35,
         color: '#3f6be6', stripes: ['#2a4ec2', '#648bf5'], emissive: 0x18307a, emissiveIntensity: 0.42,
-        poem: {
-          body: 'Neptune',
-          title: 'I Know We Only Just Met',
-          photo: './template/pics/Achlys8.jpg',
-          text: `I know we only just met, and I don't mean to move too fast, but I couldn't sleep last night because I don't know your middle name or how you take your coffee. And for some reason, there's nothing in the world I would like to know more, except maybe how your hair looks when it's messy in the morning, and what makes you laugh until you cry, or what makes you laugh when you're crying. Either or both or all of those facts would be fine. And I know we only just met, and I don't mean to move too fast, but I couldn't focus this morning because I need to know your preference in takeout food and the dreams you'd never say out loud but secretly wish to come true. And if I were to buy you flowers, would you want them to be blue? And I know we only just met, and I don't mean to move too fast, but suddenly your voice is in my head playing on repeat. And I'll probably never say this out loud, and I should probably get some sleep. It's just that suddenly everything that's significant to you is significant to me.`
-        }
+        poem: { body: 'Neptune', title: 'I Know We Only Just Met', photo: './template/pics/Achlys8.jpg', text: `I know we only just met, and I don't mean to move too fast, but I couldn't sleep last night because I don't know your middle name or how you take your coffee. And for some reason, there's nothing in the world I would like to know more, except maybe how your hair looks when it's messy in the morning, and what makes you laugh until you cry, or what makes you laugh when you're crying. Either or both or all of those facts would be fine. And I know we only just met, and I don't mean to move too fast, but I couldn't focus this morning because I need to know your preference in takeout food and the dreams you'd never say out loud but secretly wish to come true. And if I were to buy you flowers, would you want them to be blue? And I know we only just met, and I don't mean to move too fast, but suddenly your voice is in my head playing on repeat. And I'll probably never say this out loud, and I should probably get some sleep. It's just that suddenly everything that's significant to you is significant to me.` }
       }
     ];
 
@@ -1404,11 +1321,7 @@ Illuminate with wonder and surprise`
           })
         );
         moonMesh.position.copy(moonBasePos);
-        moonMesh.userData.poem = {
-          body: 'The Moon',
-          title: 'A Red, Red Rose',
-          photo: './template/pics/Achlys8.jpg',
-          text: `O my Luve is like a red, red rose
+        moonMesh.userData.poem = { body: 'The Moon', title: 'A Red, Red Rose', photo: './template/pics/Achlys8.jpg', text: `O my Luve is like a red, red rose
    That’s newly sprung in June;
 O my Luve is like the melody
    That’s sweetly played in tune.
@@ -1426,8 +1339,7 @@ I will love thee still, my dear,
 And fare thee weel, my only luve!
    And fare thee weel awhile!
 And I will come again, my luve,
-   Though it were ten thousand mile.`
-        };
+   Though it were ten thousand mile.` };
         moonPivot.add(moonMesh);
         clickableMeshes.push(moonMesh);
         draggableEntries.set(moonMesh, {
@@ -1462,302 +1374,300 @@ And I will come again, my luve,
     scene.add(asteroidBelt);
 
     // =========================================================================
+    // BATMAN CUTSCENE: EARTH APPROACH + BATJET + SINGLE HEADLIGHT WINK
+    // =========================================================================
+    const glowTex = makeGlowTexture('rgba(255,255,240,1)', 'rgba(155,215,255,0.55)', 'rgba(0,0,0,0)');
+
+    function createBatjet() {
+      const jet = new THREE.Group();
+
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.28, metalness: 0.82 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x2b3242, roughness: 0.35, metalness: 0.75 });
+      const canopyMat = new THREE.MeshStandardMaterial({ color: 0x0a0d14, emissive: 0x18385c, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.9 });
+
+      const fuselage = new THREE.Mesh(new THREE.ConeGeometry(0.42, 3.8, 6), hullMat);
+      fuselage.rotation.x = Math.PI / 2;
+      fuselage.scale.set(1.25, 0.48, 1);
+      jet.add(fuselage);
+
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, 1.35); wingShape.lineTo(2.45, -0.35); wingShape.lineTo(1.85, -1.15);
+      wingShape.lineTo(0.55, -0.75); wingShape.lineTo(0, -1.35); wingShape.lineTo(-0.55, -0.75);
+      wingShape.lineTo(-1.85, -1.15); wingShape.lineTo(-2.45, -0.35); wingShape.closePath();
+
+      const wings = new THREE.Mesh(new THREE.ExtrudeGeometry(wingShape, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.06, bevelSegments: 2 }), hullMat);
+      wings.rotation.x = Math.PI / 2;
+      wings.position.y = 0.06;
+      jet.add(wings);
+
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), canopyMat);
+      canopy.scale.set(0.85, 0.55, 2.1);
+      canopy.position.set(0, 0.24, 0.25);
+      jet.add(canopy);
+
+      const finGeo = new THREE.BoxGeometry(0.08, 0.85, 1.05);
+      const leftFin = new THREE.Mesh(finGeo, accentMat); leftFin.position.set(-0.55, 0.38, -1.25); leftFin.rotation.z = 0.38;
+      const rightFin = new THREE.Mesh(finGeo, accentMat); rightFin.position.set(0.55, 0.38, -1.25); rightFin.rotation.z = -0.38;
+      jet.add(leftFin, rightFin);
+
+      const makeHeadlight = (x) => {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xdff4ff });
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), mat);
+        mesh.position.set(x, -0.02, 1.55);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xbfeaff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+        sprite.position.set(x, -0.02, 1.65); sprite.scale.set(0.85, 0.85, 1);
+        jet.add(mesh, sprite);
+        return { mesh, mat, sprite };
+      };
+
+      const leftLight = makeHeadlight(-0.34);
+      const rightLight = makeHeadlight(0.34);
+
+      const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x56c8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
+      const leftFlame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 10), thrusterMat); leftFlame.rotation.x = -Math.PI / 2; leftFlame.position.set(-0.28, 0, -2.05);
+      const rightFlame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 10), thrusterMat); rightFlame.rotation.x = -Math.PI / 2; rightFlame.position.set(0.28, 0, -2.05);
+      jet.add(leftFlame, rightFlame);
+
+      return { group: jet, leftLight, rightLight, leftFlame, rightFlame };
+    }
+
+    const batjetRig = createBatjet();
+    batjetRig.group.visible = false;
+    scene.add(batjetRig.group);
+
+    let batmanCutscene = null;
+
+    function startBatmanCutscene() {
+      if (!earthPlanet) return;
+      const tempPos = new THREE.Vector3();
+      earthPlanet.mesh.getWorldPosition(tempPos);
+      const earthPos = tempPos.clone();
+      const savedCamPos = camera.position.clone();
+      const savedTarget = controls.target.clone();
+      const radial = earthPos.clone().normalize();
+      if (radial.lengthSq() < 0.001) radial.set(0, 0, 1);
+      const tangent = new THREE.Vector3(-radial.z, 0, radial.x).normalize();
+
+      const closeCamPos = earthPos.clone().addScaledVector(radial, 8.2).addScaledVector(tangent, 6.2).add(new THREE.Vector3(0, 2.8, 0));
+      const hoverPos = earthPos.clone().addScaledVector(radial, 4.4).addScaledVector(tangent, 1.2).add(new THREE.Vector3(0, 1.4, 0));
+      const entryPos = earthPos.clone().addScaledVector(radial, 7.0).addScaledVector(tangent, -26.0).add(new THREE.Vector3(0, 5.5, 0));
+      const exitPos = earthPos.clone().addScaledVector(radial, 9.0).addScaledVector(tangent, 34.0).add(new THREE.Vector3(0, 9.0, 0));
+
+      focusState = null; controls.enabled = false; batjetRig.group.visible = true; batjetRig.group.position.copy(entryPos);
+      batmanCutscene = { elapsed: 0, duration: 5.4, earthPos, savedCamPos, savedTarget, closeCamPos, hoverPos, entryPos, exitPos };
+      planetLabel.textContent = 'Batman: approaching Earth...';
+    }
+
+    function updateBatmanCutscene(dt, elapsed) {
+      if (!batmanCutscene) return;
+      const cs = batmanCutscene; cs.elapsed += dt;
+      const t = Math.min(1, cs.elapsed / cs.duration);
+      if (earthPlanet) { const p = new THREE.Vector3(); earthPlanet.mesh.getWorldPosition(p); cs.earthPos.copy(p); }
+
+      if (t < 0.28) {
+        const p = t / 0.28; const ease = p * p * (3 - 2 * p);
+        camera.position.lerpVectors(cs.savedCamPos, cs.closeCamPos, ease); controls.target.lerpVectors(cs.savedTarget, cs.earthPos, ease);
+        batjetRig.group.position.lerpVectors(cs.entryPos, cs.hoverPos, ease); batjetRig.group.lookAt(cs.hoverPos.clone().lerp(camera.position, 0.35));
+      } else if (t < 0.72) {
+        const p = (t - 0.28) / 0.44;
+        camera.position.copy(cs.closeCamPos).add(new THREE.Vector3(Math.sin(p * Math.PI) * 0.6, 0.15 * Math.sin(p * Math.PI * 2), 0));
+        controls.target.copy(cs.earthPos);
+        batjetRig.group.position.copy(cs.hoverPos).add(new THREE.Vector3(0, Math.sin(p * Math.PI) * 0.55, 0));
+        batjetRig.group.lookAt(camera.position);
+
+        let winkFactor = 1.0;
+        if (p >= 0.35 && p <= 0.70) { const w = (p - 0.35) / 0.35; winkFactor = 1.0 - Math.sin(w * Math.PI) * 0.96; }
+        const flare = winkFactor < 0.25 ? 2.1 : 0.85;
+        batjetRig.rightLight.mat.color.setHex(winkFactor < 0.25 ? 0x1a2838 : 0xdff4ff);
+        batjetRig.rightLight.sprite.material.opacity = 0.85 * winkFactor * flare;
+        batjetRig.rightLight.sprite.scale.setScalar(0.85 * (winkFactor < 0.25 ? 0.35 : 1.0));
+      } else {
+        const p = (t - 0.72) / 0.28; const ease = p * p * (3 - 2 * p);
+        batjetRig.group.position.lerpVectors(cs.hoverPos, cs.exitPos, ease); batjetRig.group.lookAt(cs.exitPos);
+        camera.position.lerpVectors(cs.closeCamPos, cs.savedCamPos, ease); controls.target.lerpVectors(cs.earthPos, cs.savedTarget, ease);
+      }
+
+      const flicker = 0.8 + Math.sin(elapsed * 42) * 0.25;
+      batjetRig.leftFlame.scale.set(1, flicker, 1); batjetRig.rightFlame.scale.set(1, flicker, 1);
+
+      if (t >= 1) {
+        batjetRig.group.visible = false;
+        batjetRig.rightLight.mat.color.setHex(0xdff4ff); batjetRig.rightLight.sprite.material.opacity = 0.85; batjetRig.rightLight.sprite.scale.setScalar(0.85);
+        camera.position.copy(cs.savedCamPos); controls.target.copy(cs.savedTarget); controls.enabled = true;
+        batmanCutscene = null; planetLabel.textContent = 'Batman: headlight winked once over Earth.';
+      }
+    }
+
+    // =========================================================================
+    // NEBULA & SUN SEARCH (Scarlet Witch -> Red for 10s; Loki -> Green for 10s)
+    // =========================================================================
+    const nebulaSearchInput = document.getElementById('nebula-search-input');
+    const nebulaSearchBtn = document.getElementById('nebula-search-btn');
+
+    const NEBULA_EVENT_DURATION = 10.0;
+    let nebulaEventTimer = 0;
+    let nebulaEventActive = false;
+
+    const RED_NEBULA_COLOR = new THREE.Color(0xff1e38);
+    const GREEN_NEBULA_COLOR = new THREE.Color(0x18e068);
+
+    function applyNebulaTint(colorHexOrNull) {
+      if (!colorHexOrNull) {
+        nebulaDomeMat.uniforms.uTintMix.value = 0.0;
+        for (const wisp of nebulaWisps) {
+          if (wisp.userData.baseColor) wisp.material.color.copy(wisp.userData.baseColor);
+        }
+        sunMesh.material.emissive.copy(sunDefaultEmissive);
+        coronaSprite.material.color.copy(coronaDefaultColor);
+        sunLight.color.copy(sunLightDefaultColor);
+        return;
+      }
+
+      const tintColor = colorHexOrNull === 'green' ? GREEN_NEBULA_COLOR : RED_NEBULA_COLOR;
+      nebulaDomeMat.uniforms.uTintColor.value.copy(tintColor);
+      nebulaDomeMat.uniforms.uTintMix.value = 1.0;
+
+      for (const wisp of nebulaWisps) {
+        wisp.material.color.copy(tintColor);
+      }
+
+      sunMesh.material.emissive.copy(tintColor);
+      coronaSprite.material.color.copy(tintColor);
+      sunLight.color.copy(tintColor);
+    }
+
+    function triggerNebulaTintEvent(mode, labelMessage) {
+      nebulaEventActive = true;
+      nebulaEventTimer = NEBULA_EVENT_DURATION;
+      nebulaDome.visible = true;
+      for (const wisp of nebulaWisps) wisp.visible = true;
+      applyNebulaTint(mode);
+      planetLabel.textContent = labelMessage;
+    }
+
+    function handleNebulaSearch() {
+      const raw = nebulaSearchInput.value.trim();
+      const query = raw.toLowerCase().replace(/\./g, '');
+      if (!query) return;
+
+      if (query === 'scarlet witch') {
+        triggerNebulaTintEvent('red', 'Scarlet Witch: nebulas & Sun turned red for 10s.');
+      } else if (query === 'loki') {
+        triggerNebulaTintEvent('green', 'Loki: nebulas & Sun turned green for 10s.');
+      } else if (query === 'batman') {
+        startBatmanCutscene();
+      } else {
+        planetLabel.textContent = `No nebula event for "${raw}".`;
+      }
+    }
+
+    nebulaSearchBtn.addEventListener('click', handleNebulaSearch);
+    nebulaSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleNebulaSearch();
+    });
+
+    // =========================================================================
     // SECRET ENDING: EARTH EVAC SHIP (BEFORE) -> SUPERNOVA + FIREWORKS
     // =========================================================================
     const secretOverlay = document.getElementById('secret-overlay');
     const secretSub = document.getElementById('secret-sub');
     const secretCloseBtn = document.getElementById('secret-close');
 
-    let secretUnlocked = false;
-    let supernovaActive = false;
-    let supernovaTime = 0;
-    let shockwaveMesh = null;
-    let nextFireworkTimer = 0;
-    let modalTimeoutId = null;
-    const fireworks = [];
-    const explosionShards = [];
-    const tempWorldPos = new THREE.Vector3();
+    let secretUnlocked = false; let supernovaActive = false; let supernovaTime = 0;
+    let shockwaveMesh = null; let nextFireworkTimer = 0; let modalTimeoutId = null;
+    const fireworks = []; const explosionShards = []; const tempWorldPos = new THREE.Vector3();
 
-    let evacShip = null;
-    let evacTrailPoints = null;
-    let evacTrailPositions = null;
-    const evacTrailMax = 44;
-    let evacStartPos = null;
-    let evacControlPos = null;
-    let evacLandPos = null;
-    let evacProgress = 0;
-    const evacDuration = 2.6;
-    let evacActive = false;
-    let evacLanded = false;
-    let evacBodyName = 'Earth';
-    let explosionTriggeredForRun = false;
+    let evacShip = null; let evacTrailPoints = null; let evacTrailPositions = null; const evacTrailMax = 44;
+    let evacStartPos = null; let evacControlPos = null; let evacLandPos = null;
+    let evacProgress = 0; const evacDuration = 2.6; let evacActive = false; let evacLanded = false;
+    let evacBodyName = 'Earth'; let explosionTriggeredForRun = false;
+
+    function resetPlanetsToOrbit() {
+      planets.forEach((p) => {
+        if (p.mesh.parent !== p.pivot) p.pivot.add(p.mesh);
+        p.mesh.position.copy(new THREE.Vector3(p.distance, 0, 0));
+        p.mesh.scale.setScalar(1);
+      });
+      draggableEntries.forEach((entry) => { entry.dragOffset.set(0, 0, 0); entry.isDragging = false; });
+    }
 
     function createEvacShip() {
       const group = new THREE.Group();
-
-      const hull = new THREE.Mesh(
-        new THREE.ConeGeometry(0.65, 2.2, 12),
-        new THREE.MeshStandardMaterial({
-          color: 0xf7f9ff,
-          emissive: 0x8cc8ff,
-          emissiveIntensity: 0.65,
-          roughness: 0.3,
-          metalness: 0.4
-        })
-      );
-      hull.rotation.x = Math.PI / 2;
-      group.add(hull);
-
-      const wingGeo = new THREE.BoxGeometry(2.1, 0.12, 0.9);
-      const wingMat = new THREE.MeshStandardMaterial({
-        color: 0xff9ee4,
-        emissive: 0xc83ea0,
-        emissiveIntensity: 0.55,
-        roughness: 0.4
-      });
-      const wings = new THREE.Mesh(wingGeo, wingMat);
-      wings.position.z = -0.35;
-      group.add(wings);
-
-      const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.38, 1.4, 10),
-        new THREE.MeshBasicMaterial({
-          color: 0xffe082,
-          transparent: true,
-          opacity: 0.95,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      flame.rotation.x = -Math.PI / 2;
-      flame.position.z = -1.65;
-      flame.name = 'flame';
-      group.add(flame);
-
+      const hull = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.2, 12), new THREE.MeshStandardMaterial({ color: 0xf7f9ff, emissive: 0x8cc8ff, emissiveIntensity: 0.65, roughness: 0.3, metalness: 0.4 }));
+      hull.rotation.x = Math.PI / 2; group.add(hull);
+      const wings = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.9), new THREE.MeshStandardMaterial({ color: 0xff9ee4, emissive: 0xc83ea0, emissiveIntensity: 0.55, roughness: 0.4 }));
+      wings.position.z = -0.35; group.add(wings);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.4, 10), new THREE.MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending }));
+      flame.rotation.x = -Math.PI / 2; flame.position.z = -1.65; flame.name = 'flame'; group.add(flame);
       return group;
     }
 
     function launchEvacShipFromEarth() {
-      clearEvacShip();
-      if (!earthPlanet) return;
-
+      clearEvacShip(); if (!earthPlanet) return;
       evacStartPos = lastSafeEarthWorldPos.clone();
-      if (evacStartPos.length() <= SUN_RADIUS + 4) {
-        const angle = earthPlanet.pivot.rotation.y;
-        evacStartPos.set(
-          Math.cos(angle) * earthPlanet.distance,
-          0,
-          -Math.sin(angle) * earthPlanet.distance
-        );
-      }
-
+      if (evacStartPos.length() <= SUN_RADIUS + 4) { const angle = earthPlanet.pivot.rotation.y; evacStartPos.set(Math.cos(angle) * earthPlanet.distance, 0, -Math.sin(angle) * earthPlanet.distance); }
       earthPlanet.pivot.updateWorldMatrix(true, false);
       const invPivot = earthPlanet.pivot.matrixWorld.clone().invert();
       const earthEntry = draggableEntries.get(earthPlanet.mesh);
-      if (earthEntry) {
-        earthEntry.dragOffset.set(0, 0, 0);
-        earthPlanet.mesh.position.copy(evacStartPos).applyMatrix4(invPivot);
-      }
-
+      if (earthEntry) { earthEntry.dragOffset.set(0, 0, 0); earthPlanet.mesh.position.copy(evacStartPos).applyMatrix4(invPivot); }
       evacLandPos = birthdayStarPos.clone().add(new THREE.Vector3(0, 4.1, 0));
-      evacControlPos = evacStartPos
-        .clone()
-        .lerp(evacLandPos, 0.5)
-        .add(new THREE.Vector3(0, 32, 0));
-
-      evacShip = createEvacShip();
-      evacShip.position.copy(evacStartPos);
-      scene.add(evacShip);
-
+      evacControlPos = evacStartPos.clone().lerp(evacLandPos, 0.5).add(new THREE.Vector3(0, 32, 0));
+      evacShip = createEvacShip(); evacShip.position.copy(evacStartPos); scene.add(evacShip);
       evacTrailPositions = new Float32Array(evacTrailMax * 3);
-      for (let i = 0; i < evacTrailMax; i++) {
-        evacTrailPositions[i * 3] = evacStartPos.x;
-        evacTrailPositions[i * 3 + 1] = evacStartPos.y;
-        evacTrailPositions[i * 3 + 2] = evacStartPos.z;
-      }
-      const trailGeo = new THREE.BufferGeometry();
-      trailGeo.setAttribute('position', new THREE.BufferAttribute(evacTrailPositions, 3));
-      const trailMat = new THREE.PointsMaterial({
-        size: 1.9,
-        map: starMapTex,
-        color: 0xffd28a,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-      evacTrailPoints = new THREE.Points(trailGeo, trailMat);
-      scene.add(evacTrailPoints);
-
-      evacProgress = 0;
-      evacActive = true;
-      evacLanded = false;
+      for (let i = 0; i < evacTrailMax; i++) { evacTrailPositions[i * 3] = evacStartPos.x; evacTrailPositions[i * 3 + 1] = evacStartPos.y; evacTrailPositions[i * 3 + 2] = evacStartPos.z; }
+      const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(evacTrailPositions, 3));
+      evacTrailPoints = new THREE.Points(trailGeo, new THREE.PointsMaterial({ size: 1.9, map: starMapTex, color: 0xffd28a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+      scene.add(evacTrailPoints); evacProgress = 0; evacActive = true; evacLanded = false;
     }
 
     function clearEvacShip() {
-      if (evacShip) {
-        scene.remove(evacShip);
-        evacShip = null;
-      }
-      if (evacTrailPoints) {
-        scene.remove(evacTrailPoints);
-        evacTrailPoints.geometry.dispose();
-        evacTrailPoints.material.dispose();
-        evacTrailPoints = null;
-      }
-      evacTrailPositions = null;
-      evacActive = false;
-      evacLanded = false;
-      evacProgress = 0;
+      if (evacShip) { scene.remove(evacShip); evacShip = null; }
+      if (evacTrailPoints) { scene.remove(evacTrailPoints); evacTrailPoints.geometry.dispose(); evacTrailPoints.material.dispose(); evacTrailPoints = null; }
+      evacTrailPositions = null; evacActive = false; evacLanded = false; evacProgress = 0;
     }
 
-    const fireworkPalette = [
-      new THREE.Color(0xff6ec7),
-      new THREE.Color(0xffe07d),
-      new THREE.Color(0x7ce8ff),
-      new THREE.Color(0xff9b6a),
-      new THREE.Color(0xd59bff),
-      new THREE.Color(0xffffff)
-    ];
+    const fireworkPalette = [new THREE.Color(0xff6ec7), new THREE.Color(0xffe07d), new THREE.Color(0x7ce8ff), new THREE.Color(0xff9b6a), new THREE.Color(0xd59bff), new THREE.Color(0xffffff)];
 
     function spawnFireworkBurst(origin) {
-      const count = 90;
-      const positions = new Float32Array(count * 3);
-      const velocities = new Float32Array(count * 3);
-      const colors = new Float32Array(count * 3);
+      const count = 90; const positions = new Float32Array(count * 3); const velocities = new Float32Array(count * 3); const colors = new Float32Array(count * 3);
       const baseColor = fireworkPalette[Math.floor(Math.random() * fireworkPalette.length)];
-
       for (let i = 0; i < count; i++) {
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const speedVal = 14 + Math.random() * 26;
-
-        positions[i * 3] = origin.x;
-        positions[i * 3 + 1] = origin.y;
-        positions[i * 3 + 2] = origin.z;
-
-        velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speedVal;
-        velocities[i * 3 + 1] = Math.cos(phi) * speedVal + 6;
-        velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speedVal;
-
+        const theta = Math.random() * Math.PI * 2; const phi = Math.acos(2 * Math.random() - 1); const speedVal = 14 + Math.random() * 26;
+        positions[i * 3] = origin.x; positions[i * 3 + 1] = origin.y; positions[i * 3 + 2] = origin.z;
+        velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speedVal; velocities[i * 3 + 1] = Math.cos(phi) * speedVal + 6; velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speedVal;
         const c = baseColor.clone().lerp(new THREE.Color(0xffffff), Math.random() * 0.35);
-        colors[i * 3] = c.r * 1.6;
-        colors[i * 3 + 1] = c.g * 1.6;
-        colors[i * 3 + 2] = c.b * 1.6;
+        colors[i * 3] = c.r * 1.6; colors[i * 3 + 1] = c.g * 1.6; colors[i * 3 + 2] = c.b * 1.6;
       }
-
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-      const mat = new THREE.PointsMaterial({
-        size: 2.6,
-        map: starMapTex,
-        vertexColors: true,
-        transparent: true,
-        opacity: 1,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-
-      const points = new THREE.Points(geo, mat);
-      scene.add(points);
-      fireworks.push({ points, velocities, age: 0, maxAge: 2.1 + Math.random() * 0.8 });
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2.6, map: starMapTex, vertexColors: true, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }));
+      scene.add(points); fireworks.push({ points, velocities, age: 0, maxAge: 2.1 + Math.random() * 0.8 });
     }
 
     function startSupernovaExplosion(planetBodyName, fromEvacLanding = false) {
       if (explosionTriggeredForRun) return;
-      explosionTriggeredForRun = true;
-      supernovaActive = true;
-      supernovaTime = 0;
-      nextFireworkTimer = 0.05;
-
-      const ringGeo = new THREE.RingGeometry(SUN_RADIUS * 0.9, SUN_RADIUS * 1.35, 96);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0xffd27d,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      });
-      shockwaveMesh = new THREE.Mesh(ringGeo, ringMat);
-      shockwaveMesh.rotation.x = Math.PI / 2;
-      scene.add(shockwaveMesh);
-
-      asteroidBelt.visible = false;
-      planets.forEach((p) => {
-        p.mesh.getWorldPosition(tempWorldPos);
-        const dir = tempWorldPos.clone().normalize();
-        if (dir.lengthSq() < 0.001) dir.set(1, 0.2, 0).normalize();
-        scene.attach(p.mesh);
-        explosionShards.push({
-          mesh: p.mesh,
-          vel: dir.multiplyScalar(28 + Math.random() * 24),
-          spin: new THREE.Vector3(Math.random() * 4, Math.random() * 4, Math.random() * 4)
-        });
-      });
-
-      for (let i = 0; i < 4; i++) {
-        spawnFireworkBurst(
-          new THREE.Vector3(
-            (Math.random() - 0.5) * 90,
-            15 + Math.random() * 45,
-            (Math.random() - 0.5) * 90
-          )
-        );
-      }
-
-      secretSub.textContent = fromEvacLanding
-        ? 'A ship escaped Earth just in time and landed on the Birthday Star — then the sky lit up.'
-        : `${planetBodyName} fell into the Sun — everything lit up in celebration.`;
-
+      explosionTriggeredForRun = true; supernovaActive = true; supernovaTime = 0; nextFireworkTimer = 0.05;
+      shockwaveMesh = new THREE.Mesh(new THREE.RingGeometry(SUN_RADIUS * 0.9, SUN_RADIUS * 1.35, 96), new THREE.MeshBasicMaterial({ color: 0xffd27d, side: THREE.DoubleSide, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+      shockwaveMesh.rotation.x = Math.PI / 2; scene.add(shockwaveMesh); asteroidBelt.visible = false;
+      planets.forEach((p) => { p.mesh.getWorldPosition(tempWorldPos); const dir = tempWorldPos.clone().normalize(); if (dir.lengthSq() < 0.001) dir.set(1, 0.2, 0).normalize(); scene.attach(p.mesh); explosionShards.push({ mesh: p.mesh, vel: dir.multiplyScalar(28 + Math.random() * 24), spin: new THREE.Vector3(Math.random() * 4, Math.random() * 4, Math.random() * 4) }); });
+      for (let i = 0; i < 4; i++) spawnFireworkBurst(new THREE.Vector3((Math.random() - 0.5) * 90, 15 + Math.random() * 45, (Math.random() - 0.5) * 90));
+      secretSub.textContent = fromEvacLanding ? 'A ship escaped Earth just in time and landed on the Birthday Star — then the sky lit up.' : `${planetBodyName} fell into the Sun — everything lit up in celebration.`;
       if (modalTimeoutId) clearTimeout(modalTimeoutId);
-      modalTimeoutId = setTimeout(() => {
-        if (secretUnlocked) secretOverlay.classList.add('open');
-      }, 1150);
+      modalTimeoutId = setTimeout(() => { if (secretUnlocked) secretOverlay.classList.add('open'); }, 1150);
     }
 
     function triggerSecretEnding(planetBodyName) {
-      if (secretUnlocked) return;
-      secretUnlocked = true;
-      evacBodyName = planetBodyName;
-      explosionTriggeredForRun = false;
-
-      if (planetBodyName === 'Earth') {
-        planetLabel.textContent = 'Evacuation ship launched from Earth — heading to the Birthday Star...';
-        launchEvacShipFromEarth();
-      } else {
-        startSupernovaExplosion(planetBodyName, false);
-      }
+      if (secretUnlocked) return; secretUnlocked = true; evacBodyName = planetBodyName; explosionTriggeredForRun = false;
+      if (planetBodyName === 'Earth') { planetLabel.textContent = 'Evacuation ship launched from Earth — heading to the Birthday Star...'; launchEvacShipFromEarth(); }
+      else startSupernovaExplosion(planetBodyName, false);
     }
 
     secretCloseBtn.addEventListener('click', () => {
       secretOverlay.classList.remove('open');
-      if (modalTimeoutId) {
-        clearTimeout(modalTimeoutId);
-        modalTimeoutId = null;
-      }
-      clearEvacShip();
-      planets.forEach((p) => {
-        p.pivot.add(p.mesh);
-        p.mesh.position.copy(new THREE.Vector3(p.distance, 0, 0));
-      });
-      draggableEntries.forEach((entry) => {
-        entry.dragOffset.set(0, 0, 0);
-        entry.isDragging = false;
-      });
-      explosionShards.length = 0;
-      asteroidBelt.visible = true;
-      sunMesh.scale.setScalar(1);
-      sunMesh.material.emissiveIntensity = 2.6;
-      coronaSprite.scale.set(48, 48, 1);
-      if (shockwaveMesh) {
-        scene.remove(shockwaveMesh);
-        shockwaveMesh = null;
-      }
-      supernovaActive = false;
-      secretUnlocked = false;
-      explosionTriggeredForRun = false;
+      if (modalTimeoutId) { clearTimeout(modalTimeoutId); modalTimeoutId = null; }
+      clearEvacShip(); resetPlanetsToOrbit(); explosionShards.length = 0; asteroidBelt.visible = true;
+      sunMesh.scale.setScalar(1); sunMesh.material.emissiveIntensity = 2.6; coronaSprite.scale.set(48, 48, 1);
+      if (shockwaveMesh) { scene.remove(shockwaveMesh); shockwaveMesh = null; }
+      supernovaActive = false; secretUnlocked = false; explosionTriggeredForRun = false;
     });
 
     const modalBackdrop = document.getElementById('modal-backdrop');
@@ -1772,517 +1682,181 @@ And I will come again, my luve,
     const birthdayStamp = document.getElementById('birthday-stamp');
     const poemText = document.getElementById('poem-text');
 
-    let closeTimer = null;
-    let focusState = null;
-    let returnView = null;
-    let tapPulse = null;
+    let closeTimer = null; let focusState = null; let returnView = null; let tapPulse = null;
 
-    function setPhotoState(active) {
-      poemWatermark.classList.toggle('has-photo', active);
-      poemHero.classList.toggle('has-photo', active);
-    }
-
+    function setPhotoState(active) { poemWatermark.classList.toggle('has-photo', active); poemHero.classList.toggle('has-photo', active); }
     function applyPhotoWithFallback(imgEl, src, onFail) {
       imgEl.dataset.triedFallback = '0';
-      imgEl.onerror = () => {
-        if (imgEl.dataset.triedFallback !== '1' && FALLBACK_WATERMARK_PHOTO) {
-          imgEl.dataset.triedFallback = '1';
-          imgEl.src = FALLBACK_WATERMARK_PHOTO;
-          return;
-        }
-        imgEl.removeAttribute('src');
-        if (onFail) onFail();
-      };
+      imgEl.onerror = () => { if (imgEl.dataset.triedFallback !== '1' && FALLBACK_WATERMARK_PHOTO) { imgEl.dataset.triedFallback = '1'; imgEl.src = FALLBACK_WATERMARK_PHOTO; return; } imgEl.removeAttribute('src'); if (onFail) onFail(); };
       imgEl.src = src;
     }
 
     function triggerFocusAnimation(mesh) {
-      const worldPos = new THREE.Vector3();
-      mesh.getWorldPosition(worldPos);
-
-      if (!returnView) {
-        returnView = {
-          camPos: camera.position.clone(),
-          lookAt: controls.target.clone()
-        };
-      }
-
-      const dirFromTarget = camera.position.clone().sub(worldPos);
-      if (dirFromTarget.lengthSq() < 0.01) dirFromTarget.set(0, 0.4, 1);
-      dirFromTarget.normalize();
-
+      const worldPos = new THREE.Vector3(); mesh.getWorldPosition(worldPos);
+      if (!returnView) returnView = { camPos: camera.position.clone(), lookAt: controls.target.clone() };
+      const dirFromTarget = camera.position.clone().sub(worldPos); if (dirFromTarget.lengthSq() < 0.01) dirFromTarget.set(0, 0.4, 1); dirFromTarget.normalize();
       const dist = mesh === blackHoleCore ? 320 : (mesh === birthdayLabelSprite || mesh === birthdayStarMesh ? 48 : 38);
-      focusState = {
-        targetCam: worldPos.clone().addScaledVector(dirFromTarget, dist).add(new THREE.Vector3(0, 14, 0)),
-        targetLook: worldPos.clone()
-      };
-
-      if (mesh.isMesh && mesh !== blackHoleCore) {
-        tapPulse = { mesh, time: 0 };
-      }
+      focusState = { targetCam: worldPos.clone().addScaledVector(dirFromTarget, dist).add(new THREE.Vector3(0, 14, 0)), targetLook: worldPos.clone() };
+      if (mesh.isMesh && mesh !== blackHoleCore) tapPulse = { mesh, time: 0 };
     }
 
     function openPoemModal(mesh) {
-      const poem = mesh.userData.poem;
-      if (!poem) return;
-
-      if (closeTimer) {
-        clearTimeout(closeTimer);
-        closeTimer = null;
-      }
-
+      const poem = mesh.userData.poem; if (!poem) return;
+      if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
       poemModal.classList.toggle('birthday-card', Boolean(poem.isBirthdayCard));
-      poemBodyName.textContent = poem.body;
-      poemTitle.textContent = poem.title;
-      poemText.textContent = poem.text;
-      poemContent.scrollTop = 0;
-
-      if (poem.isBirthdayCard && poem.stamp) {
-        birthdayStamp.textContent = poem.stamp;
-        birthdayStamp.style.display = 'inline-block';
-      } else {
-        birthdayStamp.style.display = 'none';
-      }
-
+      poemBodyName.textContent = poem.body; poemTitle.textContent = poem.title; poemText.textContent = poem.text; poemContent.scrollTop = 0;
+      if (poem.isBirthdayCard && poem.stamp) { birthdayStamp.textContent = poem.stamp; birthdayStamp.style.display = 'inline-block'; } else birthdayStamp.style.display = 'none';
       const photoSrc = poem.photo || FALLBACK_WATERMARK_PHOTO;
-      if (photoSrc) {
-        setPhotoState(true);
-        applyPhotoWithFallback(poemWatermark, photoSrc, () => setPhotoState(false));
-        applyPhotoWithFallback(poemPhoto, photoSrc, () => setPhotoState(false));
-      } else {
-        poemWatermark.removeAttribute('src');
-        poemPhoto.removeAttribute('src');
-        setPhotoState(false);
-      }
-
-      modalBackdrop.classList.remove('closing', 'open');
-      void modalBackdrop.offsetWidth;
-      modalBackdrop.classList.add('open');
-
-      triggerFocusAnimation(mesh);
+      if (photoSrc) { setPhotoState(true); applyPhotoWithFallback(poemWatermark, photoSrc, () => setPhotoState(false)); applyPhotoWithFallback(poemPhoto, photoSrc, () => setPhotoState(false)); }
+      else { poemWatermark.removeAttribute('src'); poemPhoto.removeAttribute('src'); setPhotoState(false); }
+      modalBackdrop.classList.remove('closing', 'open'); void modalBackdrop.offsetWidth; modalBackdrop.classList.add('open'); triggerFocusAnimation(mesh);
     }
 
     function closePoemModal() {
       if (!modalBackdrop.classList.contains('open') || modalBackdrop.classList.contains('closing')) return;
-      modalBackdrop.classList.remove('open');
-      modalBackdrop.classList.add('closing');
-
-      if (returnView) {
-        focusState = {
-          targetCam: returnView.camPos.clone(),
-          targetLook: returnView.lookAt.clone()
-        };
-        returnView = null;
-      }
-
-      closeTimer = setTimeout(() => {
-        modalBackdrop.classList.remove('closing');
-        closeTimer = null;
-      }, 220);
+      modalBackdrop.classList.remove('open'); modalBackdrop.classList.add('closing');
+      if (returnView) { focusState = { targetCam: returnView.camPos.clone(), targetLook: returnView.lookAt.clone() }; returnView = null; }
+      closeTimer = setTimeout(() => { modalBackdrop.classList.remove('closing'); closeTimer = null; }, 220);
     }
 
     modalClose.addEventListener('click', closePoemModal);
-    modalBackdrop.addEventListener('click', (e) => {
-      if (e.target === modalBackdrop) closePoemModal();
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closePoemModal();
-    });
+    modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closePoemModal(); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePoemModal(); });
 
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    const planetLabel = document.getElementById('planet-label');
-    const dragPlane = new THREE.Plane();
-    const dragIntersect = new THREE.Vector3();
-    const dragStartWorld = new THREE.Vector3();
-    const parentInvMatrix = new THREE.Matrix4();
-    const localTarget = new THREE.Vector3();
+    const raycaster = new THREE.Raycaster(); const pointer = new THREE.Vector2(); const planetLabel = document.getElementById('planet-label');
+    const dragPlane = new THREE.Plane(); const dragIntersect = new THREE.Vector3(); const dragStartWorld = new THREE.Vector3();
+    const parentInvMatrix = new THREE.Matrix4(); const localTarget = new THREE.Vector3();
 
-    let pointerDownPos = { x: 0, y: 0 };
-    let activeDragEntry = null;
-    let didDragMove = false;
-
-    function isInsideSun(mesh) {
-      mesh.getWorldPosition(tempWorldPos);
-      return tempWorldPos.length() <= SUN_RADIUS + 1.4;
-    }
-
-    function updatePointer(e) {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    }
+    let pointerDownPos = { x: 0, y: 0 }; let activeDragEntry = null; let didDragMove = false;
+    function isInsideSun(mesh) { mesh.getWorldPosition(tempWorldPos); return tempWorldPos.length() <= SUN_RADIUS + 1.4; }
+    function updatePointer(e) { const rect = renderer.domElement.getBoundingClientRect(); pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1; }
 
     renderer.domElement.addEventListener('pointermove', (e) => {
-      updatePointer(e);
-      raycaster.setFromCamera(pointer, camera);
-
+      updatePointer(e); raycaster.setFromCamera(pointer, camera);
       if (activeDragEntry) {
         if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
-          const deltaWorld = dragIntersect.clone().sub(dragStartWorld);
-          if (deltaWorld.length() > 0.35) didDragMove = true;
-
+          const deltaWorld = dragIntersect.clone().sub(dragStartWorld); if (deltaWorld.length() > 0.35) didDragMove = true;
           const parent = activeDragEntry.mesh.parent;
-          if (parent) {
-            parent.updateWorldMatrix(true, false);
-            parentInvMatrix.copy(parent.matrixWorld).invert();
-            localTarget.copy(dragIntersect).applyMatrix4(parentInvMatrix);
-            activeDragEntry.dragOffset.copy(localTarget).sub(activeDragEntry.basePos);
-          }
+          if (parent) { parent.updateWorldMatrix(true, false); parentInvMatrix.copy(parent.matrixWorld).invert(); localTarget.copy(dragIntersect).applyMatrix4(parentInvMatrix); activeDragEntry.dragOffset.copy(localTarget).sub(activeDragEntry.basePos); }
         }
-        if (isInsideSun(activeDragEntry.mesh)) {
-          planetLabel.textContent = `Release to ignite the Sun with ${activeDragEntry.mesh.userData.poem.body}!`;
-          sunMesh.material.emissiveIntensity = 4.4;
-        } else {
-          if (earthPlanet && activeDragEntry.mesh === earthPlanet.mesh) {
-            earthPlanet.mesh.getWorldPosition(lastSafeEarthWorldPos);
-          }
-          planetLabel.textContent = `Dragging ${activeDragEntry.mesh.userData.poem.body} — Drop into the Sun for a secret`;
-          if (!supernovaActive) sunMesh.material.emissiveIntensity = 2.6;
-        }
-        container.style.cursor = 'grabbing';
-        return;
+        if (isInsideSun(activeDragEntry.mesh)) { planetLabel.textContent = `Release to ignite the Sun with ${activeDragEntry.mesh.userData.poem.body}!`; sunMesh.material.emissiveIntensity = 4.4; }
+        else { if (earthPlanet && activeDragEntry.mesh === earthPlanet.mesh) earthPlanet.mesh.getWorldPosition(lastSafeEarthWorldPos); planetLabel.textContent = `Dragging ${activeDragEntry.mesh.userData.poem.body} — Drop into the Sun for a secret`; if (!supernovaActive) sunMesh.material.emissiveIntensity = 2.6; }
+        container.style.cursor = 'grabbing'; return;
       }
-
       const hits = raycaster.intersectObjects(clickableMeshes, false);
-      if (hits.length > 0) {
-        const obj = hits[0].object;
-        const poem = obj.userData.poem;
-        const label = poem.isBirthdayCard
-          ? `${poem.body} — Click to open birthday card`
-          : draggableEntries.has(obj)
-            ? `${poem.body} — Click for poem · Drag to pull or drop in Sun`
-            : `${poem.body} — Click to read poem`;
-        planetLabel.textContent = label;
-        container.style.cursor = 'pointer';
-      } else {
-        planetLabel.textContent = "Click the Sun, any Planet, Moon, Pink Birthday Star, or the Distant Black Hole";
-        container.style.cursor = 'grab';
-      }
+      if (hits.length > 0) { const obj = hits[0].object; const poem = obj.userData.poem; planetLabel.textContent = poem.isBirthdayCard ? `${poem.body} — Click to open birthday card` : draggableEntries.has(obj) ? `${poem.body} — Click for poem · Drag to pull or drop in Sun` : `${poem.body} — Click to read poem`; container.style.cursor = 'pointer'; }
+      else { planetLabel.textContent = 'Click the Sun, any Planet, Moon, Pink Birthday Star, or the Distant Black Hole'; container.style.cursor = 'grab'; }
     });
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-      didDragMove = false;
-      updatePointer(e);
-      raycaster.setFromCamera(pointer, camera);
+      pointerDownPos = { x: e.clientX, y: e.clientY }; didDragMove = false; updatePointer(e); raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(clickableMeshes, false);
-
       if (hits.length > 0) {
-        const obj = hits[0].object;
-        const entry = draggableEntries.get(obj);
+        const obj = hits[0].object; const entry = draggableEntries.get(obj);
         if (entry) {
-          if (earthPlanet && obj === earthPlanet.mesh && !isInsideSun(obj)) {
-            obj.getWorldPosition(lastSafeEarthWorldPos);
-          }
-          activeDragEntry = entry;
-          entry.isDragging = true;
-          controls.enabled = false;
-
-          const camDir = new THREE.Vector3();
-          camera.getWorldDirection(camDir);
-          const objWorld = new THREE.Vector3();
-          obj.getWorldPosition(objWorld);
-          dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), objWorld);
-          raycaster.ray.intersectPlane(dragPlane, dragStartWorld);
-          container.style.cursor = 'grabbing';
+          if (earthPlanet && obj === earthPlanet.mesh && !isInsideSun(obj)) obj.getWorldPosition(lastSafeEarthWorldPos);
+          activeDragEntry = entry; entry.isDragging = true; controls.enabled = false;
+          const camDir = new THREE.Vector3(); camera.getWorldDirection(camDir); const objWorld = new THREE.Vector3(); obj.getWorldPosition(objWorld);
+          dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), objWorld); raycaster.ray.intersectPlane(dragPlane, dragStartWorld); container.style.cursor = 'grabbing';
         }
       }
     });
 
     function endDrag(e) {
       if (!activeDragEntry) {
-        const movedPx = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-        if (movedPx <= 5) {
-          updatePointer(e);
-          raycaster.setFromCamera(pointer, camera);
-          const hits = raycaster.intersectObjects(clickableMeshes, false);
-          if (hits.length > 0 && !draggableEntries.has(hits[0].object)) {
-            openPoemModal(hits[0].object);
-          }
-        }
+        if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) <= 5) { updatePointer(e); raycaster.setFromCamera(pointer, camera); const hits = raycaster.intersectObjects(clickableMeshes, false); if (hits.length > 0 && !draggableEntries.has(hits[0].object)) openPoemModal(hits[0].object); }
         return;
       }
-
-      const entry = activeDragEntry;
-      const droppedInSun = isInsideSun(entry.mesh);
-      entry.isDragging = false;
-      activeDragEntry = null;
-      controls.enabled = true;
-      container.style.cursor = 'grab';
+      const entry = activeDragEntry; const droppedInSun = isInsideSun(entry.mesh); entry.isDragging = false; activeDragEntry = null; controls.enabled = true; container.style.cursor = 'grab';
       if (!supernovaActive) sunMesh.material.emissiveIntensity = 2.6;
-
-      if (droppedInSun && !secretUnlocked) {
-        triggerSecretEnding(entry.mesh.userData.poem.body);
-        return;
-      }
-
-      const movedPx = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (movedPx <= 5 && !didDragMove) {
-        openPoemModal(entry.mesh);
-      }
+      if (droppedInSun && !secretUnlocked) { triggerSecretEnding(entry.mesh.userData.poem.body); return; }
+      if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) <= 5 && !didDragMove) openPoemModal(entry.mesh);
     }
 
-    renderer.domElement.addEventListener('pointerup', endDrag);
-    window.addEventListener('pointercancel', endDrag);
+    renderer.domElement.addEventListener('pointerup', endDrag); window.addEventListener('pointercancel', endDrag);
 
-    let paused = false;
-    let speed = 1.0;
-    let bloomEnabled = true;
+    let paused = false; let speed = 1.0; let bloomEnabled = true;
+    const pauseBtn = document.getElementById('toggle-pause'); const bloomBtn = document.getElementById('toggle-bloom'); const resetViewBtn = document.getElementById('reset-view');
+    const speedSlider = document.getElementById('speed-slider'); const speedValue = document.getElementById('speed-value');
 
-    const pauseBtn = document.getElementById('toggle-pause');
-    const bloomBtn = document.getElementById('toggle-bloom');
-    const resetViewBtn = document.getElementById('reset-view');
-    const speedSlider = document.getElementById('speed-slider');
-    const speedValue = document.getElementById('speed-value');
-
-    pauseBtn.addEventListener('click', () => {
-      paused = !paused;
-      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-    });
-
-    bloomBtn.addEventListener('click', () => {
-      bloomEnabled = !bloomEnabled;
-      bloomPass.strength = bloomEnabled ? BLOOM_STRENGTH : 0;
-      bloomBtn.textContent = bloomEnabled ? 'Bloom: On' : 'Bloom: Off';
-    });
-
-    controls.addEventListener('start', () => {
-      focusState = null;
-    });
-
-    resetViewBtn.addEventListener('click', () => {
-      focusState = null;
-      returnView = null;
-      camera.position.copy(defaultCamPos);
-      controls.target.set(0, 0, 0);
-      controls.update();
-    });
-
-    speedSlider.addEventListener('input', () => {
-      speed = parseFloat(speedSlider.value);
-      speedValue.textContent = `${speed.toFixed(1)}x`;
-    });
+    pauseBtn.addEventListener('click', () => { paused = !paused; pauseBtn.textContent = paused ? 'Resume' : 'Pause'; });
+    bloomBtn.addEventListener('click', () => { bloomEnabled = !bloomEnabled; bloomPass.strength = bloomEnabled ? BLOOM_STRENGTH : 0; bloomBtn.textContent = bloomEnabled ? 'Bloom: On' : 'Bloom: Off'; });
+    controls.addEventListener('start', () => { focusState = null; });
+    resetViewBtn.addEventListener('click', () => { batmanCutscene = null; batjetRig.group.visible = false; resetPlanetsToOrbit(); controls.enabled = true; focusState = null; returnView = null; camera.position.copy(defaultCamPos); controls.target.set(0, 0, 0); controls.update(); });
+    speedSlider.addEventListener('input', () => { speed = parseFloat(speedSlider.value); speedValue.textContent = `${speed.toFixed(1)}x`; });
 
     // =========================================================================
     // 2. BACKGROUND MUSIC CONTROLS
     // =========================================================================
-    const audioEl = document.getElementById('custom-audio');
-    const fileInput = document.getElementById('audio-file-input');
-    const trackSelect = document.getElementById('track-select');
-    const musicPrevBtn = document.getElementById('music-prev');
-    const musicToggleBtn = document.getElementById('music-toggle');
-    const musicNextBtn = document.getElementById('music-next');
-    const musicMuteBtn = document.getElementById('music-mute');
-    const trackNameEl = document.getElementById('track-name');
-    const volumeSlider = document.getElementById('volume-slider');
-    const volumeValue = document.getElementById('volume-value');
+    const audioEl = document.getElementById('custom-audio'); const fileInput = document.getElementById('audio-file-input'); const trackSelect = document.getElementById('track-select');
+    const musicPrevBtn = document.getElementById('music-prev'); const musicToggleBtn = document.getElementById('music-toggle'); const musicNextBtn = document.getElementById('music-next');
+    const musicMuteBtn = document.getElementById('music-mute'); const trackNameEl = document.getElementById('track-name'); const volumeSlider = document.getElementById('volume-slider'); const volumeValue = document.getElementById('volume-value');
 
-    let objectUrl = null;
-    let currentTrackIndex = 0;
-    let usingCustomFile = false;
-    audioEl.volume = parseFloat(volumeSlider.value);
-
-    MUSIC_PLAYLIST.forEach((track, i) => {
-      const opt = document.createElement('option');
-      opt.value = String(i);
-      opt.textContent = track.title;
-      trackSelect.appendChild(opt);
-    });
-
-    function syncMusicButtons() {
-      const isPlaying = !audioEl.paused && !audioEl.ended;
-      musicToggleBtn.textContent = isPlaying ? 'Pause' : 'Play';
-      musicMuteBtn.textContent = audioEl.muted ? 'Unmute' : 'Mute';
-    }
-
-    let awaitingGesture = false;
-    const gestureEvents = ['pointerdown', 'keydown', 'touchstart', 'click'];
-
-    function removeGestureListeners() {
-      gestureEvents.forEach((evt) => {
-        window.removeEventListener(evt, resumeOnFirstGesture, true);
-      });
-      awaitingGesture = false;
-    }
-
-    function resumeOnFirstGesture() {
-      if (!awaitingGesture) return;
-      audioEl.play().then(() => {
-        const track = MUSIC_PLAYLIST[currentTrackIndex];
-        trackNameEl.textContent = usingCustomFile
-          ? trackNameEl.textContent.replace(/\s*\(tap anywhere to start\)$/, '')
-          : (track ? track.title : trackNameEl.textContent);
-        removeGestureListeners();
-        syncMusicButtons();
-      }).catch(() => {});
-    }
-
-    function armGestureAutoplay(title) {
-      trackNameEl.textContent = `${title} (tap anywhere to start)`;
-      if (awaitingGesture) return;
-      awaitingGesture = true;
-      gestureEvents.forEach((evt) => {
-        window.addEventListener(evt, resumeOnFirstGesture, true);
-      });
-    }
-
-    async function loadAndPlayUrl(url, title, autoPlay = true) {
-      if (objectUrl && url !== objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = null;
-      }
-      audioEl.src = url;
-      trackNameEl.textContent = title;
-      if (autoPlay) {
-        try {
-          await audioEl.play();
-          removeGestureListeners();
-        } catch (err) {
-          armGestureAutoplay(title);
-        }
-      }
-      syncMusicButtons();
-    }
-
-    function playTrackByIndex(index, autoPlay = true) {
-      if (!MUSIC_PLAYLIST.length) return;
-      usingCustomFile = false;
-      currentTrackIndex = (index + MUSIC_PLAYLIST.length) % MUSIC_PLAYLIST.length;
-      trackSelect.value = String(currentTrackIndex);
-      const track = MUSIC_PLAYLIST[currentTrackIndex];
-      loadAndPlayUrl(track.url, track.title, autoPlay);
-    }
-
+    let objectUrl = null; let currentTrackIndex = 0; let usingCustomFile = false; audioEl.volume = parseFloat(volumeSlider.value);
+    MUSIC_PLAYLIST.forEach((track, i) => { const opt = document.createElement('option'); opt.value = String(i); opt.textContent = track.title; trackSelect.appendChild(opt); });
+    function syncMusicButtons() { musicToggleBtn.textContent = (!audioEl.paused && !audioEl.ended) ? 'Pause' : 'Play'; musicMuteBtn.textContent = audioEl.muted ? 'Unmute' : 'Mute'; }
+    let awaitingGesture = false; const gestureEvents = ['pointerdown', 'keydown', 'touchstart', 'click'];
+    function removeGestureListeners() { gestureEvents.forEach((evt) => window.removeEventListener(evt, resumeOnFirstGesture, true)); awaitingGesture = false; }
+    function resumeOnFirstGesture() { if (!awaitingGesture) return; audioEl.play().then(() => { const track = MUSIC_PLAYLIST[currentTrackIndex]; trackNameEl.textContent = usingCustomFile ? trackNameEl.textContent.replace(/\s*\(tap anywhere to start\)$/, '') : (track ? track.title : trackNameEl.textContent); removeGestureListeners(); syncMusicButtons(); }).catch(() => {}); }
+    function armGestureAutoplay(title) { trackNameEl.textContent = `${title} (tap anywhere to start)`; if (awaitingGesture) return; awaitingGesture = true; gestureEvents.forEach((evt) => window.addEventListener(evt, resumeOnFirstGesture, true)); }
+    async function loadAndPlayUrl(url, title, autoPlay = true) { if (objectUrl && url !== objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } audioEl.src = url; trackNameEl.textContent = title; if (autoPlay) { try { await audioEl.play(); removeGestureListeners(); } catch (err) { armGestureAutoplay(title); } } syncMusicButtons(); }
+    function playTrackByIndex(index, autoPlay = true) { if (!MUSIC_PLAYLIST.length) return; usingCustomFile = false; currentTrackIndex = (index + MUSIC_PLAYLIST.length) % MUSIC_PLAYLIST.length; trackSelect.value = String(currentTrackIndex); const track = MUSIC_PLAYLIST[currentTrackIndex]; loadAndPlayUrl(track.url, track.title, autoPlay); }
     playTrackByIndex(0, true);
-
-    trackSelect.addEventListener('change', () => {
-      playTrackByIndex(parseInt(trackSelect.value, 10), true);
-    });
-
-    musicPrevBtn.addEventListener('click', () => {
-      playTrackByIndex(currentTrackIndex - 1, true);
-    });
-
-    musicNextBtn.addEventListener('click', () => {
-      playTrackByIndex(currentTrackIndex + 1, true);
-    });
-
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = URL.createObjectURL(file);
-      usingCustomFile = true;
-      loadAndPlayUrl(objectUrl, file.name.replace(/\.[^.]+$/, ''), true);
-    });
-
-    musicToggleBtn.addEventListener('click', async () => {
-      if (!audioEl.src) {
-        playTrackByIndex(currentTrackIndex, true);
-        return;
-      }
-      if (audioEl.paused) {
-        try {
-          await audioEl.play();
-        } catch (err) {
-          trackNameEl.textContent = 'Unable to play audio (check file path)';
-        }
-      } else {
-        audioEl.pause();
-      }
-      syncMusicButtons();
-    });
-
-    musicMuteBtn.addEventListener('click', () => {
-      audioEl.muted = !audioEl.muted;
-      syncMusicButtons();
-    });
-
-    volumeSlider.addEventListener('input', () => {
-      const v = parseFloat(volumeSlider.value);
-      audioEl.volume = v;
-      volumeValue.textContent = `${Math.round(v * 100)}%`;
-    });
-
-    audioEl.addEventListener('play', syncMusicButtons);
-    audioEl.addEventListener('pause', syncMusicButtons);
-    audioEl.addEventListener('ended', () => {
-      if (usingCustomFile) {
-        audioEl.currentTime = 0;
-        audioEl.play().catch(() => {});
-      } else {
-        playTrackByIndex(currentTrackIndex + 1, true);
-      }
-    });
-    audioEl.addEventListener('error', () => {
-      const track = MUSIC_PLAYLIST[currentTrackIndex];
-      trackNameEl.textContent = `Missing: ${track ? track.file : 'audio file'}`;
-      syncMusicButtons();
-    });
+    trackSelect.addEventListener('change', () => playTrackByIndex(parseInt(trackSelect.value, 10), true));
+    musicPrevBtn.addEventListener('click', () => playTrackByIndex(currentTrackIndex - 1, true));
+    musicNextBtn.addEventListener('click', () => playTrackByIndex(currentTrackIndex + 1, true));
+    fileInput.addEventListener('change', () => { const file = fileInput.files && fileInput.files[0]; if (!file) return; if (objectUrl) URL.revokeObjectURL(objectUrl); objectUrl = URL.createObjectURL(file); usingCustomFile = true; loadAndPlayUrl(objectUrl, file.name.replace(/\.[^.]+$/, ''), true); });
+    musicToggleBtn.addEventListener('click', async () => { if (!audioEl.src) { playTrackByIndex(currentTrackIndex, true); return; } if (audioEl.paused) { try { await audioEl.play(); } catch (err) { trackNameEl.textContent = 'Unable to play audio (check file path)'; } } else audioEl.pause(); syncMusicButtons(); });
+    musicMuteBtn.addEventListener('click', () => { audioEl.muted = !audioEl.muted; syncMusicButtons(); });
+    volumeSlider.addEventListener('input', () => { const v = parseFloat(volumeSlider.value); audioEl.volume = v; volumeValue.textContent = `${Math.round(v * 100)}%`; });
+    audioEl.addEventListener('play', syncMusicButtons); audioEl.addEventListener('pause', syncMusicButtons);
+    audioEl.addEventListener('ended', () => { if (usingCustomFile) { audioEl.currentTime = 0; audioEl.play().catch(() => {}); } else playTrackByIndex(currentTrackIndex + 1, true); });
+    audioEl.addEventListener('error', () => { const track = MUSIC_PLAYLIST[currentTrackIndex]; trackNameEl.textContent = `Missing: ${track ? track.file : 'audio file'}`; syncMusicButtons(); });
 
     // =========================================================================
     // 3. RESIZE & ANIMATION LOOP
     // =========================================================================
     window.addEventListener('resize', () => {
       const pr = Math.min(window.devicePixelRatio || 1, 2);
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setPixelRatio(pr);
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      composer.setPixelRatio(pr);
-      composer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+      renderer.setPixelRatio(pr); renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setPixelRatio(pr); composer.setSize(window.innerWidth, window.innerHeight);
       bloomPass.resolution.set(window.innerWidth, window.innerHeight);
-      starShaderMat.uniforms.uPixelRatio.value = pr;
-      nebulaStarShaderMat.uniforms.uPixelRatio.value = pr;
-      freeStarShaderMat.uniforms.uPixelRatio.value = pr;
+      starShaderMat.uniforms.uPixelRatio.value = pr; nebulaStarShaderMat.uniforms.uPixelRatio.value = pr; freeStarShaderMat.uniforms.uPixelRatio.value = pr;
     });
 
-    const clock = new THREE.Clock();
-    let lastBdayFrame = -1;
+    const clock = new THREE.Clock(); let lastBdayFrame = -1;
 
     function animate() {
       requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      const dt = Math.min(clock.getDelta(), 0.05); const elapsed = clock.elapsedTime;
       starShaderMat.uniforms.uTime.value = elapsed;
 
-      // Every 10 seconds, launch a small shower of shooting stars
-      shootingStarTimer += dt;
-      if (shootingStarTimer >= SHOOTING_STAR_INTERVAL) {
-        shootingStarTimer -= SHOOTING_STAR_INTERVAL;
-        triggerShootingStarShower();
+      if (nebulaEventActive) {
+        nebulaEventTimer -= dt;
+        if (nebulaEventTimer <= 0) {
+          nebulaEventActive = false;
+          applyNebulaTint(null);
+          planetLabel.textContent = 'Nebulas & Sun returned to default.';
+        }
       }
+
+      shootingStarTimer += dt;
+      if (shootingStarTimer >= SHOOTING_STAR_INTERVAL) { shootingStarTimer -= SHOOTING_STAR_INTERVAL; triggerShootingStarShower(); }
 
       for (let i = shootingStars.length - 1; i >= 0; i--) {
         const s = shootingStars[i];
-        if (s.delay > 0) {
-          s.delay -= dt;
-          continue;
-        }
-        s.group.visible = true;
-        s.age += dt;
-        const p = s.age / s.maxAge;
+        if (s.delay > 0) { s.delay -= dt; continue; }
+        s.group.visible = true; s.age += dt; const p = s.age / s.maxAge;
         s.group.position.addScaledVector(s.vel, dt);
-
         const fade = p < 0.2 ? p / 0.2 : Math.max(0, 1 - (p - 0.2) / 0.8);
-        s.streakMat.opacity = fade * 0.85;
-        s.head.material.opacity = fade;
-
-        if (s.age >= s.maxAge) {
-          scene.remove(s.group);
-          s.streakGeo.dispose();
-          s.streakMat.dispose();
-          s.head.material.dispose();
-          shootingStars.splice(i, 1);
-        }
+        s.streakMat.opacity = fade * 0.85; s.head.material.opacity = fade;
+        if (s.age >= s.maxAge) { scene.remove(s.group); s.streakGeo.dispose(); s.streakMat.dispose(); s.head.material.dispose(); shootingStars.splice(i, 1); }
       }
 
       nebulaDomeMat.uniforms.uTime.value = elapsed;
-
       for (let i = 0; i < nebulaWisps.length; i++) {
-        const wisp = nebulaWisps[i];
-        const { basePos, baseOpacity, phase, drift } = wisp.userData;
+        const wisp = nebulaWisps[i]; const { basePos, baseOpacity, phase, drift } = wisp.userData;
         wisp.position.x = basePos.x + Math.sin(elapsed * drift[0] * 18 + phase) * 55;
         wisp.position.y = basePos.y + Math.cos(elapsed * drift[1] * 18 + phase) * 32;
         wisp.rotation.z += dt * 0.012 * (i % 2 === 0 ? 1 : -1) * Math.max(0.2, paused ? 0.15 : speed);
@@ -2291,189 +1865,70 @@ And I will come again, my luve,
 
       const pulse = 1 + 0.1 * Math.sin(elapsed * 2.2);
       birthdayGlowSprite.scale.set(BIRTHDAY_GLOW_BASE * pulse, BIRTHDAY_GLOW_BASE * pulse, 1);
-      birthdayStarMesh.rotation.y += dt * 0.45;
-      birthdayStarMesh.scale.setScalar(1 + 0.03 * Math.sin(elapsed * 3.1));
-      birthdaySparkles.rotation.y += dt * 0.55;
-      birthdaySparkles.rotation.x = Math.sin(elapsed * 0.8) * 0.18;
+      birthdayStarMesh.rotation.y += dt * 0.45; birthdayStarMesh.scale.setScalar(1 + 0.03 * Math.sin(elapsed * 3.1));
+      birthdaySparkles.rotation.y += dt * 0.55; birthdaySparkles.rotation.x = Math.sin(elapsed * 0.8) * 0.18;
       birthdayLabelSprite.position.y = birthdayStarPos.y + 8.6 + Math.sin(elapsed * 2.4) * 0.65;
-
-      if (elapsed - lastBdayFrame >= 0.06) {
-        lastBdayFrame = elapsed;
-        updateBirthdayPixelCanvas(elapsed);
-      }
+      if (elapsed - lastBdayFrame >= 0.06) { lastBdayFrame = elapsed; updateBirthdayPixelCanvas(elapsed); }
 
       if (supernovaActive) {
-        supernovaTime += dt;
-        const flare = 1 + Math.sin(Math.min(supernovaTime * 3.5, Math.PI)) * 0.65;
-        sunMesh.scale.setScalar(flare);
-        sunMesh.material.emissiveIntensity = 2.6 + Math.max(0, 3.2 - supernovaTime * 1.4);
-        coronaSprite.scale.set(48 * flare * 1.35, 48 * flare * 1.35, 1);
-
-        if (shockwaveMesh) {
-          const waveScale = 1 + supernovaTime * 12;
-          shockwaveMesh.scale.setScalar(waveScale);
-          shockwaveMesh.material.opacity = Math.max(0, 0.95 - supernovaTime * 0.55);
-        }
-
-        explosionShards.forEach((s) => {
-          s.mesh.position.addScaledVector(s.vel, dt);
-          s.vel.multiplyScalar(Math.exp(-1.1 * dt));
-          s.mesh.rotation.x += s.spin.x * dt;
-          s.mesh.rotation.y += s.spin.y * dt;
-        });
-
+        supernovaTime += dt; const flare = 1 + Math.sin(Math.min(supernovaTime * 3.5, Math.PI)) * 0.65;
+        sunMesh.scale.setScalar(flare); sunMesh.material.emissiveIntensity = 2.6 + Math.max(0, 3.2 - supernovaTime * 1.4); coronaSprite.scale.set(48 * flare * 1.35, 48 * flare * 1.35, 1);
+        if (shockwaveMesh) { shockwaveMesh.scale.setScalar(1 + supernovaTime * 12); shockwaveMesh.material.opacity = Math.max(0, 0.95 - supernovaTime * 0.55); }
+        explosionShards.forEach((s) => { s.mesh.position.addScaledVector(s.vel, dt); s.vel.multiplyScalar(Math.exp(-1.1 * dt)); s.mesh.rotation.x += s.spin.x * dt; s.mesh.rotation.y += s.spin.y * dt; });
         nextFireworkTimer -= dt;
-        if (nextFireworkTimer <= 0) {
-          nextFireworkTimer = 0.28 + Math.random() * 0.35;
-          spawnFireworkBurst(
-            new THREE.Vector3(
-              (Math.random() - 0.5) * 120,
-              5 + Math.random() * 55,
-              (Math.random() - 0.5) * 120
-            )
-          );
-        }
+        if (nextFireworkTimer <= 0) { nextFireworkTimer = 0.28 + Math.random() * 0.35; spawnFireworkBurst(new THREE.Vector3((Math.random() - 0.5) * 120, 15 + Math.random() * 55, (Math.random() - 0.5) * 120)); }
       } else if (!paused && speed > 0) {
         const step = dt * speed;
-        sunMesh.rotation.y += 0.14 * step;
-        asteroidBelt.rotation.y += 0.03 * step;
-        freeStars.rotation.y += 0.008 * step;
-        nebulaStars.rotation.y += 0.004 * step;
-        accretionDisk.rotation.z -= 0.42 * step;
-
-        for (const p of planets) {
-          p.pivot.rotation.y += p.orbitSpeed * 0.25 * step;
-          p.mesh.rotation.y += p.rotSpeed * 0.4 * step;
-          if (p.moonPivot) {
-            p.moonPivot.rotation.y += 1.6 * step;
-          }
-        }
+        sunMesh.rotation.y += 0.14 * step; asteroidBelt.rotation.y += 0.03 * step; freeStars.rotation.y += 0.008 * step; nebulaStars.rotation.y += 0.004 * step; accretionDisk.rotation.z -= 0.42 * step;
+        for (const p of planets) { p.pivot.rotation.y += p.orbitSpeed * 0.25 * step; p.mesh.rotation.y += p.rotSpeed * 0.4 * step; if (p.moonPivot) p.moonPivot.rotation.y += 1.6 * step; }
       }
 
       if (earthPlanet && !supernovaActive && !evacActive) {
         const earthEntry = draggableEntries.get(earthPlanet.mesh);
-        if (!earthEntry || !earthEntry.isDragging) {
-          earthPlanet.mesh.getWorldPosition(tempWorldPos);
-          if (tempWorldPos.length() > SUN_RADIUS + 4) {
-            lastSafeEarthWorldPos.copy(tempWorldPos);
-          }
-        }
+        if (!earthEntry || !earthEntry.isDragging) { earthPlanet.mesh.getWorldPosition(tempWorldPos); if (tempWorldPos.length() > SUN_RADIUS + 4) lastSafeEarthWorldPos.copy(tempWorldPos); }
       }
 
       if (evacActive && evacShip) {
-        evacProgress = Math.min(1, evacProgress + dt / evacDuration);
-        const t = evacProgress;
-        const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-
-        const inv = 1 - eased;
-        const nextPos = new THREE.Vector3()
-          .addScaledVector(evacStartPos, inv * inv)
-          .addScaledVector(evacControlPos, 2 * inv * eased)
-          .addScaledVector(evacLandPos, eased * eased);
-
-        const lookAheadT = Math.min(1, eased + 0.02);
-        const lInv = 1 - lookAheadT;
-        const lookPos = new THREE.Vector3()
-          .addScaledVector(evacStartPos, lInv * lInv)
-          .addScaledVector(evacControlPos, 2 * lInv * lookAheadT)
-          .addScaledVector(evacLandPos, lookAheadT * lookAheadT);
-
-        evacShip.position.copy(nextPos);
-        if (evacProgress < 0.99) {
-          evacShip.lookAt(lookPos);
-        } else {
-          evacShip.rotation.set(0, elapsed * 0.8, 0);
-        }
-
-        const flame = evacShip.getObjectByName('flame');
-        if (flame) {
-          const fScale = evacProgress < 0.98 ? 0.85 + Math.sin(elapsed * 32) * 0.35 : 0.05;
-          flame.scale.set(1, fScale, 1);
-        }
-
+        evacProgress = Math.min(1, evacProgress + dt / evacDuration); const t = evacProgress; const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const inv = 1 - eased; const nextPos = new THREE.Vector3().addScaledVector(evacStartPos, inv * inv).addScaledVector(evacControlPos, 2 * inv * eased).addScaledVector(evacLandPos, eased * eased);
+        const lookAheadT = Math.min(1, eased + 0.02); const lInv = 1 - lookAheadT; const lookPos = new THREE.Vector3().addScaledVector(evacStartPos, lInv * lInv).addScaledVector(evacControlPos, 2 * lInv * lookAheadT).addScaledVector(evacLandPos, lookAheadT * lookAheadT);
+        evacShip.position.copy(nextPos); if (evacProgress < 0.99) evacShip.lookAt(lookPos); else evacShip.rotation.set(0, elapsed * 0.8, 0);
+        const flame = evacShip.getObjectByName('flame'); if (flame) flame.scale.set(1, evacProgress < 0.98 ? 0.85 + Math.sin(elapsed * 32) * 0.35 : 0.05, 1);
         if (evacTrailPositions && evacTrailPoints) {
-          for (let i = evacTrailMax - 1; i > 0; i--) {
-            evacTrailPositions[i * 3] = evacTrailPositions[(i - 1) * 3];
-            evacTrailPositions[i * 3 + 1] = evacTrailPositions[(i - 1) * 3 + 1];
-            evacTrailPositions[i * 3 + 2] = evacTrailPositions[(i - 1) * 3 + 2];
-          }
-          evacTrailPositions[0] = nextPos.x;
-          evacTrailPositions[1] = nextPos.y;
-          evacTrailPositions[2] = nextPos.z;
-          evacTrailPoints.geometry.attributes.position.needsUpdate = true;
+          for (let i = evacTrailMax - 1; i > 0; i--) { evacTrailPositions[i * 3] = evacTrailPositions[(i - 1) * 3]; evacTrailPositions[i * 3 + 1] = evacTrailPositions[(i - 1) * 3 + 1]; evacTrailPositions[i * 3 + 2] = evacTrailPositions[(i - 1) * 3 + 2]; }
+          evacTrailPositions[0] = nextPos.x; evacTrailPositions[1] = nextPos.y; evacTrailPositions[2] = nextPos.z; evacTrailPoints.geometry.attributes.position.needsUpdate = true;
         }
-
-        if (!explosionTriggeredForRun && evacProgress >= 0.88) {
-          startSupernovaExplosion(evacBodyName, true);
-        }
-
-        if (evacProgress >= 1 && !evacLanded) {
-          evacLanded = true;
-          spawnFireworkBurst(evacLandPos.clone().add(new THREE.Vector3(0, 4, 0)));
-        }
+        if (!explosionTriggeredForRun && evacProgress >= 0.88) startSupernovaExplosion(evacBodyName, true);
+        if (evacProgress >= 1 && !evacLanded) { evacLanded = true; spawnFireworkBurst(evacLandPos.clone().add(new THREE.Vector3(0, 4, 0))); }
       }
 
       for (let i = fireworks.length - 1; i >= 0; i--) {
-        const fw = fireworks[i];
-        fw.age += dt;
-        const posAttr = fw.points.geometry.attributes.position;
-        for (let j = 0; j < posAttr.count; j++) {
-          const idx = j * 3;
-          fw.velocities[idx + 1] -= 9.8 * dt;
-          posAttr.array[idx] += fw.velocities[idx] * dt;
-          posAttr.array[idx + 1] += fw.velocities[idx + 1] * dt;
-          posAttr.array[idx + 2] += fw.velocities[idx + 2] * dt;
-        }
-        posAttr.needsUpdate = true;
-        fw.points.material.opacity = Math.max(0, 1 - fw.age / fw.maxAge);
-
-        if (fw.age >= fw.maxAge) {
-          scene.remove(fw.points);
-          fw.points.geometry.dispose();
-          fw.points.material.dispose();
-          fireworks.splice(i, 1);
-        }
+        const fw = fireworks[i]; fw.age += dt; const posAttr = fw.points.geometry.attributes.position;
+        for (let j = 0; j < posAttr.count; j++) { const idx = j * 3; fw.velocities[idx + 1] -= 9.8 * dt; posAttr.array[idx] += fw.velocities[idx] * dt; posAttr.array[idx + 1] += fw.velocities[idx + 1] * dt; posAttr.array[idx + 2] += fw.velocities[idx + 2] * dt; }
+        posAttr.needsUpdate = true; fw.points.material.opacity = Math.max(0, 1 - fw.age / fw.maxAge);
+        if (fw.age >= fw.maxAge) { scene.remove(fw.points); fw.points.geometry.dispose(); fw.points.material.dispose(); fireworks.splice(i, 1); }
       }
 
       if (!supernovaActive && !evacActive) {
         const snapFactor = 1 - Math.exp(-8.5 * dt);
-        draggableEntries.forEach((entry) => {
-          if (!entry.isDragging) {
-            entry.dragOffset.lerp(new THREE.Vector3(0, 0, 0), snapFactor);
-          }
-          entry.mesh.position.copy(entry.basePos).add(entry.dragOffset);
-        });
+        draggableEntries.forEach((entry) => { if (!entry.isDragging) entry.dragOffset.lerp(new THREE.Vector3(0, 0, 0), snapFactor); entry.mesh.position.copy(entry.basePos).add(entry.dragOffset); });
       }
 
       if (tapPulse) {
-        tapPulse.time += dt;
-        const duration = 0.52;
-        if (tapPulse.time >= duration) {
-          if (tapPulse.mesh !== birthdayStarMesh) {
-            tapPulse.mesh.scale.setScalar(1);
-          }
-          tapPulse = null;
-        } else {
-          const p = tapPulse.time / duration;
-          const bump = 1 + Math.sin(p * Math.PI) * 0.22;
-          tapPulse.mesh.scale.setScalar(bump);
-        }
+        tapPulse.time += dt; const duration = 0.52;
+        if (tapPulse.time >= duration) { if (tapPulse.mesh !== birthdayStarMesh) tapPulse.mesh.scale.setScalar(1); tapPulse = null; }
+        else tapPulse.mesh.scale.setScalar(1 + Math.sin((tapPulse.time / duration) * Math.PI) * 0.22);
       }
 
-      if (focusState) {
+      updateBatmanCutscene(dt, elapsed);
+
+      if (!batmanCutscene && focusState) {
         const glide = 1 - Math.exp(-5.5 * dt);
-        camera.position.lerp(focusState.targetCam, glide);
-        controls.target.lerp(focusState.targetLook, glide);
-        if (
-          camera.position.distanceTo(focusState.targetCam) < 0.25 &&
-          controls.target.distanceTo(focusState.targetLook) < 0.25
-        ) {
-          focusState = null;
-        }
+        camera.position.lerp(focusState.targetCam, glide); controls.target.lerp(focusState.targetLook, glide);
+        if (camera.position.distanceTo(focusState.targetCam) < 0.25 && controls.target.distanceTo(focusState.targetLook) < 0.25) focusState = null;
       }
 
-      controls.update();
-      composer.render();
+      controls.update(); composer.render();
     }
 
     animate();
